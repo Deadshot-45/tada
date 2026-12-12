@@ -1,10 +1,20 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+
 export function App() {
   return (
-    <main className="mx-auto max-w-4xl p-8">
-      <h1 className="text-2xl font-bold tracking-tight">Tada Event Ticketing</h1>
-      <p className="mt-2 text-slate-600">
-        Project scaffold ready. Proceed to Phase 2 (Backend TDD) and Phase 4 (Frontend SPA).
-      </p>
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <main className="mx-auto max-w-5xl px-4 py-8">
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+        </main>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
