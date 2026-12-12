@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { useAuth } from '../context/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import type { EventItem, EventSearchFilters } from '../types/api';
 
 const EMPTY_FILTERS: EventSearchFilters = {
@@ -24,11 +25,12 @@ export function EventsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [filters, setFilters] = useState<EventSearchFilters>(EMPTY_FILTERS);
+  const debouncedFilters = useDebounce(filters, 300);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
   const { data: events = [], isLoading, error } = useQuery({
-    queryKey: ['events', filters],
-    queryFn: () => fetchEvents(filters),
+    queryKey: ['events', debouncedFilters],
+    queryFn: () => fetchEvents(debouncedFilters),
   });
 
   const updateFilter = (field: keyof EventSearchFilters, value: string): void => {

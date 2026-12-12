@@ -18,6 +18,7 @@ import { Calendar } from '../components/ui/calendar';
 import { Input } from '../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { useAuth } from '../context/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import {
   formatOnwardsPrice,
   formatShortEventDate,
@@ -33,6 +34,7 @@ export function HomePage() {
 
   const [heroIndex, setHeroIndex] = useState(0);
   const [searchText, setSearchText] = useState('');
+  const debouncedSearchText = useDebounce(searchText, 300);
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [underFifty, setUnderFifty] = useState(false);
@@ -41,12 +43,12 @@ export function HomePage() {
 
   const activeFilters = useMemo<EventSearchFilters>(() => {
     const next: EventSearchFilters = {};
-    if (searchText.trim()) next.name = searchText.trim();
+    if (debouncedSearchText.trim()) next.name = debouncedSearchText.trim();
     if (selectedCategory) next.category = selectedCategory;
     if (selectedDate) next.startDate = selectedDate.toLocaleDateString('en-CA');
     if (underFifty) next.maxPrice = '50';
     return next;
-  }, [searchText, selectedCategory, selectedDate, underFifty]);
+  }, [debouncedSearchText, selectedCategory, selectedDate, underFifty]);
 
   const { data: allEvents = [] } = useQuery({
     queryKey: ['events', 'spotlight'],
@@ -97,7 +99,7 @@ export function HomePage() {
           <div
             className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${heroVisual.ambient} opacity-80 blur-2xl`}
           />
-          <div className="relative mx-auto max-w-6xl px-4 py-10 sm:py-14">
+          <div className="relative mx-auto px-4 py-10 sm:py-14">
             <div className="flex items-center gap-4">
               {spotlightEvents.length > 1 && (
                 <button
@@ -112,7 +114,7 @@ export function HomePage() {
                 </button>
               )}
 
-              <div className="grid flex-1 items-center gap-8 md:grid-cols-[1.2fr_0.8fr]">
+              <div className="grid px-8 flex-1 items-center gap-8 md:grid-cols-[1.2fr_0.8fr]">
                 <div className="space-y-4">
                   <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/75 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
                     <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
