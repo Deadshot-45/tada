@@ -18,6 +18,9 @@ const EventDetailPage = lazy(() =>
 const EventBookingPage = lazy(() =>
   import('./pages/EventBookingPage').then((m) => ({ default: m.EventBookingPage })),
 );
+const CheckoutPage = lazy(() =>
+  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })),
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 );
@@ -78,6 +81,14 @@ function AppRoutes() {
           element={
             <InnerLayout>
               <EventBookingPage />
+            </InnerLayout>
+          }
+        />
+        <Route
+          path="/events/:id/checkout"
+          element={
+            <InnerLayout>
+              <CheckoutPage />
             </InnerLayout>
           }
         />

@@ -1,82 +1,103 @@
-import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, MapPin, SlidersHorizontal } from 'lucide-react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError } from '../api/client';
-import { bookTicketsApi, fetchEventById } from '../api/events';
-import { ImageWithTicketLoader } from '../components/ImageWithTicketLoader';
-import { TheaterSeatMap } from '../components/TheaterSeatMap';
-import { Button } from '../components/ui/button';
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, MapPin, SlidersHorizontal } from "lucide-react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { ApiError } from "../api/client";
+import { fetchEventById, fetchEventSeats, holdSeatsApi } from "../api/events";
+import { useAuth } from "../context/AuthContext";
+import { ImageWithTicketLoader } from "../components/ImageWithTicketLoader";
+import { TheaterSeatMap } from "../components/TheaterSeatMap";
+import { Button } from "../components/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../components/ui/select';
-import { useAuth } from '../context/AuthContext';
+} from "../components/ui/select";
 import {
   getCategoryVisual,
   getEventLanguages,
   getEventShowtimes,
   isMovieEvent,
   type ShowtimeSlot,
-} from '../lib/eventVisuals';
+} from "../lib/eventVisuals";
 
-function resolvePeriod(timeLabel: string): 'Morning' | 'Afternoon' | 'Evening' {
+function resolvePeriod(timeLabel: string): "Morning" | "Afternoon" | "Evening" {
   const upper = timeLabel.toUpperCase();
   const match = upper.match(/(\d{1,2})/);
-  if (!match) return 'Evening';
+  if (!match) return "Evening";
   let hour = Number(match[1]);
-  if (upper.includes('PM') && hour < 12) hour += 12;
-  if (upper.includes('AM') && hour === 12) hour = 0;
-  if (hour < 12) return 'Morning';
-  if (hour < 17) return 'Afternoon';
-  return 'Evening';
+  if (upper.includes("PM") && hour < 12) hour += 12;
+  if (upper.includes("AM") && hour === 12) hour = 0;
+  if (hour < 12) return "Morning";
+  if (hour < 17) return "Afternoon";
+  return "Evening";
 }
 
 export function EventBookingPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: event, isLoading, error } = useQuery({
-    queryKey: ['events', 'detail', id],
+  const {
+    data: event,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["events", "detail", id],
     queryFn: () => fetchEventById(id!),
     enabled: Boolean(id),
   });
 
+  const { data: seats = [] } = useQuery({
+    queryKey: ["events", "seats", id],
+    queryFn: () => fetchEventSeats(id!),
+    enabled: Boolean(id),
+  });
+
   const languages = useMemo(
-    () => (event ? getEventLanguages(event.category) : ['English']),
+    () => (event ? getEventLanguages(event.category) : ["English"]),
     [event],
   );
 
-  const initialLang = searchParams.get('lang');
+  const initialLang = searchParams.get("lang");
   const selectedLanguage =
     initialLang && languages.includes(initialLang) ? initialLang : languages[0];
 
   const [selectedDayOffset, setSelectedDayOffset] = useState(0);
-  const [formatFilter, setFormatFilter] = useState<string>('ALL');
-  const [periodFilter, setPeriodFilter] = useState<string>('ALL');
-  const [selectedShowtime, setSelectedShowtime] = useState<ShowtimeSlot | null>(null);
+  const [formatFilter, setFormatFilter] = useState<string>("ALL");
+  const [periodFilter, setPeriodFilter] = useState<string>("ALL");
+  const [selectedShowtime, setSelectedShowtime] = useState<ShowtimeSlot | null>(
+    null,
+  );
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [selectedTierName, setSelectedTierName] = useState<string | null>(null);
-  const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<string | null>(null);
 
-  const bookMutation = useMutation({
-    mutationFn: ({ count, tierName }: { count: number; tierName?: string }) =>
-      bookTicketsApi(id!, count, tierName),
-    onSuccess: async (booking) => {
-      setBookingSuccess(
-        `Booked ${booking.tickets} ticket${booking.tickets > 1 ? 's' : ''} (${selectedLanguage}${selectedShowtime ? ` · ${selectedShowtime.time}` : ''}) for $${Number(booking.totalPrice).toFixed(2)}.`,
+  const holdMutation = useMutation({
+    mutationFn: (seatIds: string[]) => holdSeatsApi(id!, seatIds),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["events", "seats", id],
+      });
+    },
+    onError: async (err) => {
+      setHoldError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to hold selected seats. Please try again.",
       );
-      setSelectedShowtime(null);
-      setSelectedSeats([]);
-      setSelectedTierName(null);
-      await queryClient.invalidateQueries({ queryKey: ['events'] });
-      await queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      await queryClient.invalidateQueries({
+        queryKey: ["events", "seats", id],
+      });
     },
   });
 
@@ -101,19 +122,6 @@ export function EventBookingPage() {
   }
 
   const isScreenShow = isMovieEvent(event.category);
-  if (!isScreenShow) {
-    return (
-      <div className="space-y-4 rounded-2xl border border-border bg-card p-8 text-center">
-        <p className="text-sm text-muted-foreground">
-          Showtime and theater seat selection is available for movie and indoor theater shows only.
-        </p>
-        <Button asChild variant="outline" className="rounded-full">
-          <Link to={`/events/${event.id}`}>Back to event details</Link>
-        </Button>
-      </div>
-    );
-  }
-
   const visual = getCategoryVisual(event.category);
   const allShowtimes: ShowtimeSlot[] =
     event.showtimes && event.showtimes.length > 0
@@ -121,12 +129,12 @@ export function EventBookingPage() {
           id: slot.id,
           time: slot.time,
           period: resolvePeriod(slot.time),
-          format: slot.format as ShowtimeSlot['format'],
+          format: slot.format as ShowtimeSlot["format"],
         }))
       : getEventShowtimes(event.category);
   const filteredShowtimes = allShowtimes.filter((slot) => {
-    if (formatFilter !== 'ALL' && slot.format !== formatFilter) return false;
-    if (periodFilter !== 'ALL' && slot.period !== periodFilter) return false;
+    if (formatFilter !== "ALL" && slot.format !== formatFilter) return false;
+    if (periodFilter !== "ALL" && slot.period !== periodFilter) return false;
     return true;
   });
 
@@ -136,9 +144,9 @@ export function EventBookingPage() {
     d.setDate(d.getDate() + offset);
     return {
       offset,
-      dayNum: d.toLocaleDateString(undefined, { day: '2-digit' }),
-      weekday: d.toLocaleDateString(undefined, { weekday: 'short' }),
-      month: d.toLocaleDateString(undefined, { month: 'short' }).toUpperCase(),
+      dayNum: d.toLocaleDateString(undefined, { day: "2-digit" }),
+      weekday: d.toLocaleDateString(undefined, { weekday: "short" }),
+      month: d.toLocaleDateString(undefined, { month: "short" }).toUpperCase(),
     };
   });
 
@@ -148,9 +156,23 @@ export function EventBookingPage() {
     selectedTierName && event.seatTiers
       ? event.seatTiers.find((t) => t.name === selectedTierName)
       : undefined;
-  const unitPrice = matchedTier ? Number(matchedTier.price) : Number(event.ticketPrice);
+  const unitPrice = matchedTier
+    ? Number(matchedTier.price)
+    : Number(event.ticketPrice);
   const ticketCount = selectedSeats.length;
-  const totalPreview = (unitPrice * ticketCount).toFixed(2);
+  const computedTotal =
+    seats.length > 0
+      ? selectedSeats.reduce((sum, seatId) => {
+          const seat = seats.find((s) => s.id === seatId);
+          return sum + Number(seat?.price ?? event.ticketPrice);
+        }, 0)
+      : unitPrice * ticketCount;
+  const totalPreview = computedTotal.toFixed(2);
+
+  const selectedSeatLabels = selectedSeats.map((seatId) => {
+    const seat = seats.find((s) => s.id === seatId);
+    return seat ? `${seat.rowLabel}${seat.seatNumber}` : seatId;
+  });
 
   const handleLanguageChange = (lang: string): void => {
     setSearchParams({ lang });
@@ -158,7 +180,9 @@ export function EventBookingPage() {
 
   const handleToggleSeat = (seatId: string, tierName: string | null): void => {
     setSelectedSeats((prev) => {
-      const next = prev.includes(seatId) ? prev.filter((s) => s !== seatId) : [...prev, seatId];
+      const next = prev.includes(seatId)
+        ? prev.filter((s) => s !== seatId)
+        : [...prev, seatId];
       if (next.length === 0) {
         setSelectedTierName(null);
       } else if (tierName) {
@@ -168,22 +192,35 @@ export function EventBookingPage() {
     });
   };
 
-  const handleConfirmBooking = (): void => {
+  const selectedDateItem = dateStrip[selectedDayOffset] ?? dateStrip[0];
+  const selectedDateLabel = `${selectedDateItem.weekday} ${selectedDateItem.dayNum} ${selectedDateItem.month}`;
+
+  const handleProceedToCheckout = async (): Promise<void> => {
+    if (ticketCount < 1) return;
     if (!user) {
-      navigate('/login');
+      navigate("/login");
       return;
     }
-    if (ticketCount < 1) return;
-    setBookingSuccess(null);
-    bookMutation.mutate({
-      count: ticketCount,
-      tierName: selectedTierName ?? undefined,
+    setHoldError(null);
+    const heldSeats = await holdMutation.mutateAsync(selectedSeats);
+    const holdExpiresAt = heldSeats[0]?.holdExpiresAt ?? null;
+    navigate(`/events/${event.id}/checkout`, {
+      state: {
+        selectedSeats,
+        selectedSeatLabels,
+        holdExpiresAt,
+        selectedTierName,
+        selectedLanguage,
+        selectedShowtime,
+        selectedDateLabel,
+        unitPrice,
+        totalPreview,
+      },
     });
   };
 
   return (
     <div className="space-y-6 pb-14">
-      {/* Top Movie / Event Header (Reference Image 5) */}
       <div className="flex flex-wrap items-center gap-4 border-b border-border pb-5">
         <Link
           to={`/events/${event.id}`}
@@ -314,21 +351,6 @@ export function EventBookingPage() {
         </span>
       </div>
 
-      {bookingSuccess && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm font-medium text-emerald-700 dark:text-emerald-300"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {bookingSuccess}
-          </span>
-          <Link to="/bookings" className="underline underline-offset-4">
-            Go to My Bookings
-          </Link>
-        </div>
-      )}
-
       {/* Venue & Showtime Slots Card */}
       <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -370,62 +392,109 @@ export function EventBookingPage() {
           })}
         </div>
 
-        {/* Theater Seat Map + Confirmation Bar once a Showtime is Selected */}
-        {selectedShowtime && !isPast && !soldOut && (
-          <div className="mt-4 space-y-4">
+        {holdError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {holdError}
+          </div>
+        )}
+
+        {(isPast || soldOut) && (
+          <div className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
+            {isPast
+              ? "This event has already started or ended."
+              : "This event is sold out."}
+          </div>
+        )}
+
+        {/* Full-Page Theater Seat Selection Dialog for screen/showtime events */}
+        {isScreenShow && selectedShowtime && !isPast && !soldOut && (
+          <TheaterSeatMap
+            isOpen={Boolean(selectedShowtime)}
+            onClose={() => setSelectedShowtime(null)}
+            totalSeats={event.totalSeats}
+            seatsAvailable={event.seatsAvailable}
+            ticketPrice={Number(event.ticketPrice)}
+            seatTiers={event.seatTiers}
+            seats={seats}
+            currentUserId={user?.id}
+            isDisabled={isPast || soldOut}
+            selectedSeats={selectedSeats}
+            selectedSeatLabels={selectedSeatLabels}
+            selectedTierName={selectedTierName}
+            onToggleSeat={handleToggleSeat}
+            eventName={event.name}
+            eventDate={selectedDateLabel}
+            eventTime={selectedShowtime.time}
+            eventVenue={event.venue}
+            showtimes={filteredShowtimes}
+            selectedShowtime={selectedShowtime}
+            onSelectShowtime={(slot) => {
+              setSelectedShowtime(slot);
+              setSelectedSeats([]);
+              setSelectedTierName(null);
+            }}
+            selectedLanguage={selectedLanguage}
+            totalPreview={totalPreview}
+            isHolding={holdMutation.isPending}
+            holdError={holdError}
+            onProceedToCheckout={() => void handleProceedToCheckout()}
+          />
+        )}
+
+        {/* Inline Live Seat Map for non-showtime events */}
+        {!isScreenShow && seats.length > 0 && (
+          <div className="space-y-4">
             <TheaterSeatMap
-              isOpen={Boolean(selectedShowtime)}
-              onClose={() => setSelectedShowtime(null)}
               totalSeats={event.totalSeats}
               seatsAvailable={event.seatsAvailable}
               ticketPrice={Number(event.ticketPrice)}
               seatTiers={event.seatTiers}
+              seats={seats}
+              currentUserId={user?.id}
+              isDisabled={isPast || soldOut}
               selectedSeats={selectedSeats}
               selectedTierName={selectedTierName}
               onToggleSeat={handleToggleSeat}
-              eventName={event.name}
-              eventDate={selectedDayOffset}
-              eventTime={selectedShowtime.time}
-              eventVenue={event.venue}
             />
-
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/40 p-4">
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {selectedLanguage} · {selectedShowtime.time} (
-                  {selectedShowtime.format})
-                </p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {ticketCount > 0
-                    ? `Seats: ${selectedSeats.join(", ")} · Total: $${totalPreview}`
-                    : "Select one or more seats from the theater map above."}
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3">
+              <div className="text-xs text-muted-foreground tabular-nums">
+                {selectedSeats.length > 0 ? (
+                  <span>
+                    <strong className="text-foreground">
+                      {selectedSeats.length} Seat
+                      {selectedSeats.length > 1 ? "s" : ""}
+                    </strong>{" "}
+                    ({selectedSeatLabels.join(", ")}) ·{" "}
+                    <strong className="text-foreground">${totalPreview}</strong>
+                  </span>
+                ) : (
+                  <span>
+                    Select one or more available seats to hold and checkout.
+                  </span>
+                )}
               </div>
-
               <Button
+                type="button"
                 size="lg"
-                disabled={ticketCount < 1 || bookMutation.isPending}
-                onClick={handleConfirmBooking}
+                disabled={
+                  selectedSeats.length < 1 ||
+                  isPast ||
+                  soldOut ||
+                  holdMutation.isPending
+                }
+                onClick={() => void handleProceedToCheckout()}
                 className="rounded-full bg-zinc-900 px-6 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
               >
-                {bookMutation.isPending
-                  ? "Booking..."
-                  : ticketCount > 0
-                    ? `Confirm ${ticketCount} Seat${ticketCount > 1 ? "s" : ""} ($${totalPreview})`
+                {holdMutation.isPending
+                  ? "Holding Seats..."
+                  : selectedSeats.length > 0
+                    ? `Hold & Checkout ($${totalPreview})`
                     : "Select Seats"}
               </Button>
             </div>
-          </div>
-        )}
-
-        {bookMutation.error && (
-          <div
-            role="alert"
-            className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            {bookMutation.error instanceof ApiError
-              ? bookMutation.error.message
-              : "Booking failed. Please try again."}
           </div>
         )}
       </div>

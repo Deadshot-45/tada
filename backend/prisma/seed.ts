@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/lib/prisma.js';
+import { buildSeatDefinitions } from '../src/modules/seats/seats.service.js';
 
 interface SeedSeatTier {
   name: string;
@@ -229,7 +230,7 @@ async function main(): Promise<void> {
 
   for (const event of SAMPLE_EVENTS) {
     const { imageUrl, ...eventFields } = event;
-    await prisma.event.upsert({
+    const upserted = await prisma.event.upsert({
       where: { eventCode: event.eventCode },
       update: {
         name: eventFields.name,
@@ -254,6 +255,19 @@ async function main(): Promise<void> {
         ...(imageUrl ? { images: { create: [{ url: imageUrl, isCover: true }] } } : {}),
       },
     });
+
+    const existingSeats = await prisma.seat.count({ where: { eventId: upserted.id } });
+    if (existingSeats === 0 && upserted.totalSeats > 0) {
+      const definitions = buildSeatDefinitions(
+        upserted.totalSeats,
+        0,
+        eventFields.seatTiers,
+      );
+      await prisma.seat.createMany({
+        data: definitions.map((d) => ({ ...d, eventId: upserted.id })),
+        skipDuplicates: true,
+      });
+    }
   }
 
   console.log(`Seeded users: ${admin.email} (${admin.role}), ${demoUser.email} (${demoUser.role})`);

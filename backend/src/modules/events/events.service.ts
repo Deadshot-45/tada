@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { buildSeatDefinitions } from '../seats/seats.service.js';
 import type {
   CreateEventInput,
   SearchEventsInput,
@@ -87,6 +88,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
   const eventCode = input.eventCode?.trim() || generateEventCode(input.category, input.dateTime);
   const summary = resolveSeatSummary(input.totalSeats, input.ticketPrice, input.seatTiers);
 
+  const seatDefinitions = buildSeatDefinitions(summary.totalSeats, 0, input.seatTiers);
+
   try {
     const created = await prisma.event.create({
       data: {
@@ -104,6 +107,11 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
         ...(imagesToCreate.length > 0
           ? { images: { create: imagesToCreate } }
           : {}),
+        seats: {
+          createMany: {
+            data: seatDefinitions,
+          },
+        },
       },
       include: eventInclude,
     });

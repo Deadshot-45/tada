@@ -79,8 +79,22 @@ export function MyBookingsPage() {
                 <p className="text-sm text-muted-foreground tabular-nums">
                   {booking.event.venue} · {new Date(booking.event.dateTime).toLocaleString()}
                 </p>
+                {booking.bookedSeats && booking.bookedSeats.length > 0 && (
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Seats:{' '}
+                    {booking.bookedSeats
+                      .map((bs) =>
+                        bs.seat ? `${bs.seat.rowLabel}${bs.seat.seatNumber}` : bs.seatId,
+                      )
+                      .join(', ')}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Booked: {new Date(booking.bookedAt ?? booking.createdAt).toLocaleString()}
+                </p>
                 <p className="text-sm text-foreground">
-                  {booking.tickets} ticket{booking.tickets > 1 ? 's' : ''} · Total paid:{' '}
+                  {booking.bookedSeats?.length || booking.tickets} ticket
+                  {(booking.bookedSeats?.length || booking.tickets) > 1 ? 's' : ''} · Total paid:{' '}
                   <span className="font-semibold tabular-nums">
                     ${Number(booking.totalPrice).toFixed(2)}
                   </span>

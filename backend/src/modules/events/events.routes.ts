@@ -8,6 +8,8 @@ import {
   type BookTicketsInput,
 } from '../bookings/bookings.schema.js';
 import { addEventSeats, bookTickets } from '../bookings/bookings.service.js';
+import { holdSeatsSchema, type HoldSeatsInput } from '../seats/seats.schema.js';
+import { holdSeats, listEventSeats } from '../seats/seats.service.js';
 import {
   createEventSchema,
   searchEventsSchema,
@@ -96,6 +98,31 @@ eventsRouter.delete('/:id', requireAuth, requireRole('ADMIN'), async (req, res, 
   }
 });
 
+eventsRouter.get('/:id/seats', async (req, res, next) => {
+  try {
+    const seats = await listEventSeats(String(req.params.id));
+    res.status(200).json({ seats });
+  } catch (err) {
+    next(err);
+  }
+});
+
+eventsRouter.post(
+  '/:id/hold',
+  requireAuth,
+  validateBody(holdSeatsSchema),
+  async (req, res, next) => {
+    try {
+      const eventId = String(req.params.id);
+      const { seatIds } = req.body as HoldSeatsInput;
+      const seats = await holdSeats(req.user!.id, eventId, seatIds);
+      res.status(200).json({ seats });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 eventsRouter.post(
   '/:id/book',
   requireAuth,
@@ -103,8 +130,8 @@ eventsRouter.post(
   async (req, res, next) => {
     try {
       const eventId = String(req.params.id);
-      const { tickets, tierName } = req.body as BookTicketsInput;
-      const booking = await bookTickets(req.user!.id, eventId, tickets, tierName);
+      const { seatIds } = req.body as BookTicketsInput;
+      const booking = await bookTickets(req.user!.id, eventId, seatIds);
       res.status(201).json({ booking });
     } catch (err) {
       next(err);

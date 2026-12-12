@@ -1,11 +1,9 @@
 import { z } from 'zod';
 
 export const bookTicketsSchema = z.object({
-  tickets: z
-    .number({ invalid_type_error: 'Tickets must be a positive integer' })
-    .int('Tickets must be an integer')
-    .positive('Tickets must be at least 1'),
-  tierName: z.string().trim().min(1).max(60).optional(),
+  seatIds: z
+    .array(z.string().trim().min(1, 'Seat ID cannot be empty'))
+    .min(1, 'At least one seat must be selected'),
 });
 
 export const addSeatsSchema = z.object({

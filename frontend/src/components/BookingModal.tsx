@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
-import { bookTicketsApi } from '../api/events';
+import { bookTicketsApi, fetchEventSeats, holdSeatsApi } from '../api/events';
+import { useAuth } from '../context/AuthContext';
 import type { EventItem } from '../types/api';
+import { TheaterSeatMap } from './TheaterSeatMap';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -11,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from './ui/dialog';
-import { Input } from './ui/input';
 
 interface BookingModalProps {
   event: EventItem;
@@ -20,38 +21,55 @@ interface BookingModalProps {
 
 export function BookingModal({ event, onClose }: BookingModalProps) {
   const queryClient = useQueryClient();
-  const [tickets, setTickets] = useState<number>(1);
+  const { user } = useAuth();
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  const { data: seats = [] } = useQuery({
+    queryKey: ['events', 'seats', event.id],
+    queryFn: () => fetchEventSeats(event.id),
+  });
+
   const mutation = useMutation({
-    mutationFn: (count: number) => bookTicketsApi(event.id, count),
+    mutationFn: async (seatIds: string[]) => {
+      await holdSeatsApi(event.id, seatIds);
+      return bookTicketsApi(event.id, seatIds);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['events'] });
+      await queryClient.invalidateQueries({ queryKey: ['events', 'seats', event.id] });
       await queryClient.invalidateQueries({ queryKey: ['bookings'] });
       onClose();
     },
   });
 
+  const handleToggleSeat = (seatId: string): void => {
+    setValidationError(null);
+    setSelectedSeats((prev) =>
+      prev.includes(seatId) ? prev.filter((id) => id !== seatId) : [...prev, seatId],
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
-    if (!Number.isInteger(tickets) || tickets < 1) {
-      setValidationError('Enter a whole number of tickets (at least 1).');
-      return;
-    }
-    if (tickets > event.seatsAvailable) {
-      setValidationError(`Only ${event.seatsAvailable} seats available.`);
+    if (selectedSeats.length < 1) {
+      setValidationError('Please select at least one seat.');
       return;
     }
     setValidationError(null);
-    mutation.mutate(tickets);
+    mutation.mutate(selectedSeats);
   };
 
-  const price = Number(event.ticketPrice);
-  const totalPreview = Number.isFinite(price * tickets) ? (price * tickets).toFixed(2) : '0.00';
+  const totalPreview = selectedSeats
+    .reduce((sum, seatId) => {
+      const seat = seats.find((s) => s.id === seatId);
+      return sum + Number(seat?.price ?? event.ticketPrice);
+    }, 0)
+    .toFixed(2);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Book Tickets — {event.name}</DialogTitle>
           <DialogDescription>
@@ -71,25 +89,22 @@ export function BookingModal({ event, onClose }: BookingModalProps) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label htmlFor="ticket-count" className="block text-sm font-medium text-foreground">
-              Number of tickets
-            </label>
-            <Input
-              id="ticket-count"
-              type="number"
-              min={1}
-              max={event.seatsAvailable}
-              step={1}
-              value={tickets}
-              onChange={(e) => setTickets(Number(e.target.value))}
-              className="mt-1.5"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <TheaterSeatMap
+            totalSeats={event.totalSeats}
+            seatsAvailable={event.seatsAvailable}
+            ticketPrice={Number(event.ticketPrice)}
+            seats={seats}
+            currentUserId={user?.id}
+            selectedSeats={selectedSeats}
+            selectedTierName={null}
+            onToggleSeat={(seatId) => handleToggleSeat(seatId)}
+          />
 
           <div className="flex items-center justify-between rounded-lg border border-border bg-muted p-3 text-sm">
-            <span className="text-muted-foreground">Total price</span>
+            <span className="text-muted-foreground">
+              Total ({selectedSeats.length} seat{selectedSeats.length === 1 ? '' : 's'})
+            </span>
             <span className="font-semibold text-foreground tabular-nums">${totalPreview}</span>
           </div>
 
@@ -97,7 +112,10 @@ export function BookingModal({ event, onClose }: BookingModalProps) {
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending || event.seatsAvailable === 0}>
+            <Button
+              type="submit"
+              disabled={mutation.isPending || event.seatsAvailable === 0 || selectedSeats.length === 0}
+            >
               {mutation.isPending ? 'Booking...' : 'Confirm Booking'}
             </Button>
           </div>

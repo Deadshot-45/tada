@@ -1,5 +1,6 @@
 export type Role = 'USER' | 'ADMIN';
 export type BookingStatus = 'CONFIRMED' | 'CANCELLED';
+export type SeatStatus = 'AVAILABLE' | 'HELD' | 'BOOKED';
 
 export interface User {
   id: string;
@@ -48,6 +49,25 @@ export interface EventItem {
   showtimes?: EventShowtime[] | null;
 }
 
+export interface SeatItem {
+  id: string;
+  eventId: string;
+  rowLabel: string;
+  seatNumber: number;
+  price: string | number | null;
+  status: SeatStatus;
+  heldByUserId: string | null;
+  holdExpiresAt: string | null;
+}
+
+export interface BookedSeatItem {
+  id: string;
+  bookingId: string;
+  eventId: string;
+  seatId: string;
+  seat?: SeatItem;
+}
+
 export interface BookingItem {
   id: string;
   userId: string;
@@ -55,8 +75,11 @@ export interface BookingItem {
   tickets: number;
   totalPrice: string | number;
   status: BookingStatus;
+  bookedAt?: string;
+  cancelledAt?: string | null;
   createdAt: string;
   event: EventItem;
+  bookedSeats?: BookedSeatItem[];
 }
 
 export interface EventSearchFilters {

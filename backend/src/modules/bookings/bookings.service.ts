@@ -1,20 +1,7 @@
 import { Prisma, type Booking, type BookingStatus, type Event } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
-
-interface SeatTierRow {
-  name: string;
-  seats: number;
-  price: number;
-}
-
-interface LockedEventRow {
-  id: string;
-  dateTime: Date;
-  ticketPrice: Prisma.Decimal;
-  seatsAvailable: number;
-  seatTiers: SeatTierRow[] | null;
-}
+import { buildSeatDefinitions, lockAndValidateSeatsForUser } from '../seats/seats.service.js';
 
 interface LockedBookingRow {
   id: string;
@@ -27,84 +14,102 @@ interface LockedBookingRow {
 export async function bookTickets(
   userId: string,
   eventId: string,
-  tickets: number,
-  tierName?: string,
-): Promise<Booking> {
+  seatIds: string[],
+) {
+  const uniqueSeatIds = [...new Set(seatIds)].sort();
+  if (uniqueSeatIds.length === 0 || uniqueSeatIds.length !== seatIds.length) {
+    throw new AppError(400, 'Please select valid, non-duplicate seats');
+  }
+
   return prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<LockedEventRow[]>`
-      SELECT id, "dateTime", "ticketPrice", "seatsAvailable", "seatTiers"
-      FROM "Event"
-      WHERE id = ${eventId}
-      FOR UPDATE
-    `;
+    const now = new Date();
+    const { event, lockedSeats } = await lockAndValidateSeatsForUser(tx, {
+      eventId,
+      userId,
+      uniqueSeatIds,
+      now,
+      pastEventMessage: 'Cannot book tickets for a past event',
+    });
 
-    const event = rows[0];
-    if (!event) {
-      throw new AppError(404, 'Event not found');
-    }
+    const totalPrice = lockedSeats.reduce(
+      (sum, seat) => sum.add(new Prisma.Decimal(seat.price ?? event.ticketPrice)),
+      new Prisma.Decimal(0),
+    );
 
-    if (event.dateTime <= new Date()) {
-      throw new AppError(400, 'Cannot book tickets for a past event');
-    }
-
-    if (event.seatsAvailable < tickets) {
-      throw new AppError(400, 'Not enough seats available');
-    }
-
-    let unitPrice = new Prisma.Decimal(event.ticketPrice);
-    if (tierName && Array.isArray(event.seatTiers) && event.seatTiers.length > 0) {
-      const matched = event.seatTiers.find(
-        (t) => t.name.toLowerCase() === tierName.trim().toLowerCase(),
-      );
-      if (!matched) {
-        throw new AppError(400, 'Invalid seat tier selected');
-      }
-      if (tickets > matched.seats) {
-        throw new AppError(400, 'Not enough seats in selected tier');
-      }
-      unitPrice = new Prisma.Decimal(matched.price);
-    }
+    await tx.seat.updateMany({
+      where: { id: { in: uniqueSeatIds } },
+      data: {
+        status: 'BOOKED',
+        heldByUserId: null,
+        holdExpiresAt: null,
+      },
+    });
 
     await tx.event.update({
       where: { id: eventId },
-      data: { seatsAvailable: { decrement: tickets } },
+      data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
     });
-
-    const totalPrice = unitPrice.mul(tickets);
 
     return tx.booking.create({
       data: {
         userId,
         eventId,
-        tickets,
+        tickets: uniqueSeatIds.length,
         totalPrice,
         status: 'CONFIRMED',
+        bookedAt: now,
+        bookedSeats: {
+          create: uniqueSeatIds.map((seatId) => ({ eventId, seatId })),
+        },
+      },
+      include: {
+        bookedSeats: {
+          include: { seat: true },
+        },
+        event: true,
       },
     });
   });
 }
 
 export async function addEventSeats(eventId: string, seats: number): Promise<Event> {
-  try {
-    return await prisma.event.update({
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM "Event"
+      WHERE id = ${eventId}
+      FOR UPDATE
+    `;
+    if (!rows[0]) {
+      throw new AppError(404, 'Event not found');
+    }
+
+    const existingCount = await tx.seat.count({ where: { eventId } });
+    const newSeats = buildSeatDefinitions(seats, existingCount);
+
+    await tx.seat.createMany({
+      data: newSeats.map((s) => ({ ...s, eventId })),
+    });
+
+    return tx.event.update({
       where: { id: eventId },
       data: {
         totalSeats: { increment: seats },
         seatsAvailable: { increment: seats },
       },
     });
-  } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
-      throw new AppError(404, 'Event not found');
-    }
-    throw err;
-  }
+  });
 }
 
 export async function getUserBookings(userId: string) {
   return prisma.booking.findMany({
     where: { userId },
-    include: { event: true },
+    include: {
+      event: true,
+      bookedSeats: {
+        include: { seat: true },
+      },
+    },
     orderBy: { createdAt: 'desc' },
   });
 }
@@ -139,14 +144,44 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
       throw new AppError(400, 'Cannot cancel booking for a past event');
     }
 
+    const bookedSeats = await tx.bookedSeat.findMany({
+      where: { bookingId },
+      select: { seatId: true },
+    });
+
+    if (bookedSeats.length > 0) {
+      const seatIdsToRelease = bookedSeats.map((bs) => bs.seatId);
+      await tx.seat.updateMany({
+        where: { id: { in: seatIdsToRelease } },
+        data: {
+          status: 'AVAILABLE',
+          heldByUserId: null,
+          holdExpiresAt: null,
+        },
+      });
+      await tx.bookedSeat.deleteMany({
+        where: { bookingId },
+      });
+    }
+
+    const seatsToRestore = bookedSeats.length > 0 ? bookedSeats.length : booking.tickets;
     await tx.event.update({
       where: { id: booking.eventId },
-      data: { seatsAvailable: { increment: booking.tickets } },
+      data: { seatsAvailable: { increment: seatsToRestore } },
     });
 
     return tx.booking.update({
       where: { id: bookingId },
-      data: { status: 'CANCELLED' },
+      data: {
+        status: 'CANCELLED',
+        cancelledAt: new Date(),
+      },
+      include: {
+        bookedSeats: {
+          include: { seat: true },
+        },
+        event: true,
+      },
     });
   });
 }

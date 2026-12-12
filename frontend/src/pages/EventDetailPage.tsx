@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Calendar,
@@ -10,12 +10,10 @@ import {
   Images,
   Languages,
   MapPin,
-  Minus,
-  Plus,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
-import { bookTicketsApi, fetchEventById } from "../api/events";
+import { fetchEventById } from "../api/events";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -38,10 +36,8 @@ export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
-  const [tickets, setTickets] = useState(1);
-  const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
+  const [bookingSuccess] = useState<string | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [languagePromptOpen, setLanguagePromptOpen] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -57,14 +53,8 @@ export function EventDetailPage() {
   });
 
   const bookMutation = useMutation({
-    mutationFn: (count: number) => bookTicketsApi(id!, count),
-    onSuccess: async (booking) => {
-      setBookingSuccess(
-        `Confirmed ${booking.tickets} ticket${booking.tickets > 1 ? "s" : ""} ($${Number(booking.totalPrice).toFixed(2)}).`,
-      );
-      setTickets(1);
-      await queryClient.invalidateQueries({ queryKey: ["events"] });
-      await queryClient.invalidateQueries({ queryKey: ["bookings"] });
+    mutationFn: async () => {
+      navigate(`/events/${id}/book`);
     },
   });
 
@@ -101,11 +91,7 @@ export function EventDetailPage() {
   const languages = getEventLanguages(event.category);
   const isPast = new Date(event.dateTime) <= new Date();
   const soldOut = event.seatsAvailable <= 0;
-  const maxTickets = Math.max(1, event.seatsAvailable);
   const unitPrice = Number(event.ticketPrice);
-  const totalPreview = Number.isFinite(unitPrice * tickets)
-    ? (unitPrice * tickets).toFixed(2)
-    : "0.00";
 
   const faqs = [
     {
@@ -141,8 +127,7 @@ export function EventDetailPage() {
       );
       return;
     }
-    setBookingSuccess(null);
-    bookMutation.mutate(tickets);
+    navigate(`/events/${event.id}/book`);
   };
 
   const handleSelectLanguage = (lang: string): void => {
@@ -345,45 +330,7 @@ export function EventDetailPage() {
                 </p>
               </div>
 
-              {!isMovie && !isPast && !soldOut && (
-                <div className="flex items-center gap-2 rounded-full border border-border bg-muted/40 px-2 py-1">
-                  <button
-                    type="button"
-                    aria-label="Decrease tickets"
-                    disabled={tickets <= 1 || bookMutation.isPending}
-                    onClick={() => setTickets((t) => Math.max(1, t - 1))}
-                    className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-background disabled:opacity-40"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-sm font-semibold">
-                    {tickets}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Increase tickets"
-                    disabled={tickets >= maxTickets || bookMutation.isPending}
-                    onClick={() =>
-                      setTickets((t) => Math.min(maxTickets, t + 1))
-                    }
-                    className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-background disabled:opacity-40"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
             </div>
-
-            {!isMovie && !isPast && !soldOut && (
-              <div className="flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">
-                  Total ({tickets} ticket{tickets > 1 ? "s" : ""})
-                </span>
-                <span className="font-semibold text-foreground">
-                  ${totalPreview}
-                </span>
-              </div>
-            )}
 
             {!isMovie && bookMutation.error && (
               <div

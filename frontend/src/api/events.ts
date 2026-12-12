@@ -4,6 +4,7 @@ import type {
   EventItem,
   EventSearchFilters,
   EventShowtime,
+  SeatItem,
   SeatTier,
 } from '../types/api';
 
@@ -48,14 +49,26 @@ export async function fetchEventById(id: string): Promise<EventItem> {
   return data.event;
 }
 
+export async function fetchEventSeats(eventId: string): Promise<SeatItem[]> {
+  const data = await apiFetch<{ seats: SeatItem[] }>(`/events/${eventId}/seats`);
+  return data.seats;
+}
+
+export async function holdSeatsApi(eventId: string, seatIds: string[]): Promise<SeatItem[]> {
+  const data = await apiFetch<{ seats: SeatItem[] }>(`/events/${eventId}/hold`, {
+    method: 'POST',
+    body: JSON.stringify({ seatIds }),
+  });
+  return data.seats;
+}
+
 export async function bookTicketsApi(
   eventId: string,
-  tickets: number,
-  tierName?: string,
+  seatIds: string[],
 ): Promise<BookingItem> {
   const data = await apiFetch<{ booking: BookingItem }>(`/events/${eventId}/book`, {
     method: 'POST',
-    body: JSON.stringify(tierName ? { tickets, tierName } : { tickets }),
+    body: JSON.stringify({ seatIds }),
   });
   return data.booking;
 }
