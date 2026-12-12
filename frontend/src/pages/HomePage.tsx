@@ -152,7 +152,7 @@ export function HomePage() {
                   className="group mx-auto block w-56 sm:w-64"
                 >
                   <div
-                    className={`relative flex aspect-[3/4] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br ${heroVisual.gradient} p-5 text-white shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:-translate-y-1`}
+                    className={`relative w-84 h-104 flex aspect-auto flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br ${heroVisual.gradient} p-5 text-white shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:-translate-y-1`}
                   >
                     {activeHero.imageUrl && (
                       <>
