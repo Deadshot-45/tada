@@ -13,6 +13,12 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface EventImage {
+  id: string;
+  url: string;
+  isCover: boolean;
+}
+
 export interface EventItem {
   id: string;
   eventCode: string;
@@ -21,6 +27,7 @@ export interface EventItem {
   venue: string;
   category: string;
   imageUrl: string | null;
+  images?: EventImage[];
   dateTime: string;
   ticketPrice: string | number;
   totalSeats: number;

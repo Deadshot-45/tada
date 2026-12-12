@@ -29,6 +29,7 @@ import {
   formatOnwardsPrice,
   formatShortEventDate,
   getCategoryVisual,
+  getEventImageUrl,
   getEventLanguages,
   isMovieEvent,
 } from "../lib/eventVisuals";
@@ -91,6 +92,12 @@ export function EventDetailPage() {
 
   const isMovie = isMovieEvent(event.category);
   const visual = getCategoryVisual(event.category);
+  const galleryImages =
+    event.images && event.images.length > 0
+      ? event.images.map((img) => img.url)
+      : [event.imageUrl || getEventImageUrl(event.category)];
+  const coverImageUrl =
+    event.images?.find((img) => img.isCover)?.url ?? galleryImages[0];
   const languages = getEventLanguages(event.category);
   const isPast = new Date(event.dateTime) <= new Date();
   const soldOut = event.seatsAvailable <= 0;
@@ -170,17 +177,27 @@ export function EventDetailPage() {
       {/* Unified Rounded Hero + 2x2 Collage */}
       <div className="grid gap-2 overflow-hidden rounded-2xl md:grid-cols-[1.45fr_1fr]">
         <div
-          className={`flex min-h-[260px] flex-col justify-between bg-gradient-to-br ${visual.gradient} p-6 text-white sm:min-h-[340px]`}
+          className={`relative flex min-h-[260px] flex-col justify-between overflow-hidden bg-gradient-to-br ${visual.gradient} p-6 text-white sm:min-h-[340px]`}
         >
-          <div className="flex items-center justify-between">
-            <Badge className="border-0 bg-black/30 text-xs font-semibold text-white backdrop-blur">
+          <img
+            src={coverImageUrl}
+            alt={event.name}
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/25" />
+
+          <div className="relative z-10 flex items-center justify-between">
+            <Badge className="border-0 bg-black/45 text-xs font-semibold text-white backdrop-blur">
               {event.category}
             </Badge>
-            <span className="font-mono text-xs text-white/80">
+            <span className="font-mono text-xs text-white/85">
               {event.eventCode}
             </span>
           </div>
-          <div className="space-y-2">
+          <div className="relative z-10 space-y-2">
             <p
               className={`text-xs font-semibold tracking-widest uppercase ${visual.accentText}`}
             >
@@ -476,17 +493,23 @@ export function EventDetailPage() {
             <DialogTitle>{event.name} — Event Preview</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div
-              className={`rounded-xl bg-gradient-to-br ${visual.gradient} p-5 text-white sm:col-span-2`}
-            >
-              <p className="text-xs uppercase tracking-wider text-white/80">
-                {event.category}
-              </p>
-              <p className="mt-1 font-display text-xl font-bold">
-                {event.name}
-              </p>
-              <p className="mt-1 text-xs text-white/80">{event.venue}</p>
-            </div>
+            {galleryImages.map((url, idx) => (
+              <div
+                key={`${url.slice(0, 32)}-${idx}`}
+                className={`relative overflow-hidden rounded-xl bg-gradient-to-br ${visual.gradient} ${
+                  idx === 0 ? "aspect-video sm:col-span-2" : "aspect-video"
+                }`}
+              >
+                <img
+                  src={url}
+                  alt={`${event.name} photo ${idx + 1}`}
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ))}
             <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
               <p className="text-xs text-muted-foreground">Pass Price</p>
               <p className="mt-1 font-medium">${unitPrice.toFixed(2)}</p>
