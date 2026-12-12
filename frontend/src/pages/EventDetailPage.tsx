@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Calendar,
@@ -12,26 +12,26 @@ import {
   MapPin,
   Minus,
   Plus,
-} from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError } from '../api/client';
-import { bookTicketsApi, fetchEventById } from '../api/events';
-import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
+} from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError } from "../api/client";
+import { bookTicketsApi, fetchEventById } from "../api/events";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from '../components/ui/dialog';
-import { useAuth } from '../context/AuthContext';
+} from "../components/ui/dialog";
+import { useAuth } from "../context/AuthContext";
 import {
   formatOnwardsPrice,
   formatShortEventDate,
   getCategoryVisual,
   getEventLanguages,
   isMovieEvent,
-} from '../lib/eventVisuals';
+} from "../lib/eventVisuals";
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,8 +45,12 @@ export function EventDetailPage() {
   const [languagePromptOpen, setLanguagePromptOpen] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-  const { data: event, isLoading, error } = useQuery({
-    queryKey: ['events', 'detail', id],
+  const {
+    data: event,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["events", "detail", id],
     queryFn: () => fetchEventById(id!),
     enabled: Boolean(id),
   });
@@ -55,11 +59,11 @@ export function EventDetailPage() {
     mutationFn: (count: number) => bookTicketsApi(id!, count),
     onSuccess: async (booking) => {
       setBookingSuccess(
-        `Confirmed ${booking.tickets} ticket${booking.tickets > 1 ? 's' : ''} ($${Number(booking.totalPrice).toFixed(2)}).`,
+        `Confirmed ${booking.tickets} ticket${booking.tickets > 1 ? "s" : ""} ($${Number(booking.totalPrice).toFixed(2)}).`,
       );
       setTickets(1);
-      await queryClient.invalidateQueries({ queryKey: ['events'] });
-      await queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
+      await queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
   });
 
@@ -75,7 +79,9 @@ export function EventDetailPage() {
   if (error || !event) {
     return (
       <div className="space-y-4 rounded-2xl border border-border bg-card p-8 text-center">
-        <p className="text-sm text-muted-foreground">Event not found or could not be loaded.</p>
+        <p className="text-sm text-muted-foreground">
+          Event not found or could not be loaded.
+        </p>
         <Button asChild variant="outline" className="rounded-full">
           <Link to="/">Back to events</Link>
         </Button>
@@ -92,7 +98,7 @@ export function EventDetailPage() {
   const unitPrice = Number(event.ticketPrice);
   const totalPreview = Number.isFinite(unitPrice * tickets)
     ? (unitPrice * tickets).toFixed(2)
-    : '0.00';
+    : "0.00";
 
   const faqs = [
     {
@@ -103,19 +109,19 @@ export function EventDetailPage() {
       ? [
           {
             q: `What languages is ${event.name} available in?`,
-            a: `Available in ${languages.join(', ')}.`,
+            a: `Available in ${languages.join(", ")}.`,
           },
         ]
       : []),
     {
-      q: 'Can I cancel my booking later?',
-      a: 'Yes, confirmed bookings can be cancelled any time before the event start time from My Bookings, and seats are restored automatically.',
+      q: "Can I cancel my booking later?",
+      a: "Yes, confirmed bookings can be cancelled any time before the event start time from My Bookings, and seats are restored automatically.",
     },
   ];
 
   const handleBookClick = (): void => {
     if (!user) {
-      navigate('/login');
+      navigate("/login");
       return;
     }
     if (isMovie) {
@@ -123,7 +129,9 @@ export function EventDetailPage() {
         setLanguagePromptOpen(true);
         return;
       }
-      navigate(`/events/${event.id}/book?lang=${encodeURIComponent(languages[0])}`);
+      navigate(
+        `/events/${event.id}/book?lang=${encodeURIComponent(languages[0])}`,
+      );
       return;
     }
     setBookingSuccess(null);
@@ -139,13 +147,13 @@ export function EventDetailPage() {
     <div className="space-y-8 pb-12">
       {/* Title & Date Header */}
       <div className="space-y-1.5">
-        <Link
-          to="/"
+        <button
+          onClick={() => navigate(-1)}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           All events
-        </Link>
+        </button>
         <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           {event.name}
         </h1>
@@ -168,41 +176,57 @@ export function EventDetailPage() {
             <Badge className="border-0 bg-black/30 text-xs font-semibold text-white backdrop-blur">
               {event.category}
             </Badge>
-            <span className="font-mono text-xs text-white/80">{event.eventCode}</span>
+            <span className="font-mono text-xs text-white/80">
+              {event.eventCode}
+            </span>
           </div>
           <div className="space-y-2">
-            <p className={`text-xs font-semibold tracking-widest uppercase ${visual.accentText}`}>
+            <p
+              className={`text-xs font-semibold tracking-widest uppercase ${visual.accentText}`}
+            >
               {visual.eyebrow}
             </p>
-            <h2 className="font-display text-2xl font-bold sm:text-4xl">{event.name}</h2>
+            <h2 className="font-display text-2xl font-bold sm:text-4xl">
+              {event.name}
+            </h2>
             <p className="text-sm text-white/85">{event.venue}</p>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div className="flex flex-col justify-between bg-gradient-to-br from-slate-800 to-slate-950 p-4 text-white">
-            <span className="text-[11px] font-medium text-white/70 uppercase">Venue</span>
+            <span className="text-[11px] font-medium text-white/70 uppercase">
+              Venue
+            </span>
             <p className="text-sm font-semibold leading-snug">{event.venue}</p>
           </div>
           <div className="flex flex-col justify-between bg-gradient-to-br from-indigo-900 to-slate-950 p-4 text-white">
-            <span className="text-[11px] font-medium text-white/70 uppercase">Seats Left</span>
+            <span className="text-[11px] font-medium text-white/70 uppercase">
+              Seats Left
+            </span>
             <p className="font-display text-2xl font-bold">
               {event.seatsAvailable}
-              <span className="ml-1 text-xs font-normal text-white/70">/ {event.totalSeats}</span>
+              <span className="ml-1 text-xs font-normal text-white/70">
+                / {event.totalSeats}
+              </span>
             </p>
           </div>
           <div className="flex flex-col justify-between bg-gradient-to-br from-zinc-800 to-zinc-950 p-4 text-white">
             <span className="text-[11px] font-medium text-white/70 uppercase">
-              {isMovie ? 'Languages' : 'Pass Price'}
+              {isMovie ? "Languages" : "Pass Price"}
             </span>
             {isMovie ? (
-              <p className="text-sm font-semibold">{languages.join(', ')}</p>
+              <p className="text-sm font-semibold">{languages.join(", ")}</p>
             ) : (
-              <p className="font-display text-2xl font-bold">${unitPrice.toFixed(2)}</p>
+              <p className="font-display text-2xl font-bold">
+                ${unitPrice.toFixed(2)}
+              </p>
             )}
           </div>
           <div className="relative flex flex-col justify-between bg-gradient-to-br from-purple-900 to-slate-950 p-4 text-white">
-            <span className="text-[11px] font-medium text-white/70 uppercase">Gallery</span>
+            <span className="text-[11px] font-medium text-white/70 uppercase">
+              Gallery
+            </span>
             <button
               type="button"
               onClick={() => setGalleryOpen(true)}
@@ -219,7 +243,9 @@ export function EventDetailPage() {
       <div className="grid items-start gap-8 lg:grid-cols-[1.45fr_0.95fr]">
         <div className="space-y-8">
           <section className="space-y-3">
-            <h2 className="font-display text-xl font-bold text-foreground">About</h2>
+            <h2 className="font-display text-xl font-bold text-foreground">
+              About
+            </h2>
             <p className="leading-relaxed text-muted-foreground">
               {event.description ??
                 `Experience ${event.name} live at ${event.venue}. Reserve your seats early to lock in current pricing and guarantee entry.`}
@@ -227,7 +253,9 @@ export function EventDetailPage() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="font-display text-xl font-bold text-foreground">Highlights</h2>
+            <h2 className="font-display text-xl font-bold text-foreground">
+              Highlights
+            </h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
                 <div className="flex items-center gap-2 font-semibold text-foreground">
@@ -267,12 +295,14 @@ export function EventDetailPage() {
                       <span>{item.q}</span>
                       <ChevronDown
                         className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
-                          isOpen ? 'rotate-180' : ''
+                          isOpen ? "rotate-180" : ""
                         }`}
                       />
                     </button>
                     {isOpen && (
-                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.a}</p>
+                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                        {item.a}
+                      </p>
                     )}
                   </div>
                 );
@@ -291,9 +321,9 @@ export function EventDetailPage() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {isPast
-                    ? 'Event has ended'
+                    ? "Event has ended"
                     : soldOut
-                      ? 'Sold out'
+                      ? "Sold out"
                       : `${event.seatsAvailable} seats available`}
                 </p>
               </div>
@@ -309,12 +339,16 @@ export function EventDetailPage() {
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="w-6 text-center text-sm font-semibold">{tickets}</span>
+                  <span className="w-6 text-center text-sm font-semibold">
+                    {tickets}
+                  </span>
                   <button
                     type="button"
                     aria-label="Increase tickets"
                     disabled={tickets >= maxTickets || bookMutation.isPending}
-                    onClick={() => setTickets((t) => Math.min(maxTickets, t + 1))}
+                    onClick={() =>
+                      setTickets((t) => Math.min(maxTickets, t + 1))
+                    }
                     className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-background disabled:opacity-40"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -326,17 +360,22 @@ export function EventDetailPage() {
             {!isMovie && !isPast && !soldOut && (
               <div className="flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2.5 text-sm">
                 <span className="text-muted-foreground">
-                  Total ({tickets} ticket{tickets > 1 ? 's' : ''})
+                  Total ({tickets} ticket{tickets > 1 ? "s" : ""})
                 </span>
-                <span className="font-semibold text-foreground">${totalPreview}</span>
+                <span className="font-semibold text-foreground">
+                  ${totalPreview}
+                </span>
               </div>
             )}
 
             {!isMovie && bookMutation.error && (
-              <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
+              <div
+                role="alert"
+                className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive"
+              >
                 {bookMutation.error instanceof ApiError
                   ? bookMutation.error.message
-                  : 'Booking failed. Please try again.'}
+                  : "Booking failed. Please try again."}
               </div>
             )}
 
@@ -357,19 +396,21 @@ export function EventDetailPage() {
 
             <Button
               size="lg"
-              disabled={isPast || soldOut || (!isMovie && bookMutation.isPending)}
+              disabled={
+                isPast || soldOut || (!isMovie && bookMutation.isPending)
+              }
               onClick={handleBookClick}
               className="w-full rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
               {isPast
-                ? 'Event Ended'
+                ? "Event Ended"
                 : soldOut
-                  ? 'Sold Out'
+                  ? "Sold Out"
                   : !isMovie && bookMutation.isPending
-                    ? 'Booking...'
+                    ? "Booking..."
                     : user
-                      ? 'Book tickets'
-                      : 'Sign in to book'}
+                      ? "Book tickets"
+                      : "Sign in to book"}
             </Button>
           </div>
 
@@ -377,8 +418,12 @@ export function EventDetailPage() {
             <div className="flex items-start gap-3 p-4">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <div>
-                <p className="text-sm font-semibold text-foreground">{event.venue}</p>
-                <p className="text-xs text-muted-foreground">Code: {event.eventCode}</p>
+                <p className="text-sm font-semibold text-foreground">
+                  {event.venue}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Code: {event.eventCode}
+                </p>
               </div>
             </div>
             <div className="flex items-start gap-3 p-4">
@@ -406,8 +451,8 @@ export function EventDetailPage() {
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            {event.name} is available in multiple languages. Choose your preferred language to view
-            showtimes and book tickets.
+            {event.name} is available in multiple languages. Choose your
+            preferred language to view showtimes and book tickets.
           </p>
           <div className="grid grid-cols-2 gap-2.5 pt-2">
             {languages.map((lang) => (
@@ -434,8 +479,12 @@ export function EventDetailPage() {
             <div
               className={`rounded-xl bg-gradient-to-br ${visual.gradient} p-5 text-white sm:col-span-2`}
             >
-              <p className="text-xs uppercase tracking-wider text-white/80">{event.category}</p>
-              <p className="mt-1 font-display text-xl font-bold">{event.name}</p>
+              <p className="text-xs uppercase tracking-wider text-white/80">
+                {event.category}
+              </p>
+              <p className="mt-1 font-display text-xl font-bold">
+                {event.name}
+              </p>
               <p className="mt-1 text-xs text-white/80">{event.venue}</p>
             </div>
             <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">

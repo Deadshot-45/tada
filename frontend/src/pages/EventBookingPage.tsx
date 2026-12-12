@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, MapPin, Minus, Plus, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, MapPin, SlidersHorizontal } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { bookTicketsApi, fetchEventById } from '../api/events';
+import { TheaterSeatMap } from '../components/TheaterSeatMap';
 import { Button } from '../components/ui/button';
 import {
   Select,
@@ -17,6 +18,7 @@ import {
   getCategoryVisual,
   getEventLanguages,
   getEventShowtimes,
+  isMovieEvent,
   type ShowtimeSlot,
 } from '../lib/eventVisuals';
 
@@ -46,7 +48,7 @@ export function EventBookingPage() {
   const [formatFilter, setFormatFilter] = useState<string>('ALL');
   const [periodFilter, setPeriodFilter] = useState<string>('ALL');
   const [selectedShowtime, setSelectedShowtime] = useState<ShowtimeSlot | null>(null);
-  const [tickets, setTickets] = useState(1);
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
 
   const bookMutation = useMutation({
@@ -56,7 +58,7 @@ export function EventBookingPage() {
         `Booked ${booking.tickets} ticket${booking.tickets > 1 ? 's' : ''} (${selectedLanguage}${selectedShowtime ? ` · ${selectedShowtime.time}` : ''}) for $${Number(booking.totalPrice).toFixed(2)}.`,
       );
       setSelectedShowtime(null);
-      setTickets(1);
+      setSelectedSeats([]);
       await queryClient.invalidateQueries({ queryKey: ['events'] });
       await queryClient.invalidateQueries({ queryKey: ['bookings'] });
     },
@@ -77,6 +79,20 @@ export function EventBookingPage() {
         <p className="text-sm text-muted-foreground">Event not found.</p>
         <Button asChild variant="outline" className="mt-4 rounded-full">
           <Link to="/">Back to events</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const isScreenShow = isMovieEvent(event.category);
+  if (!isScreenShow) {
+    return (
+      <div className="space-y-4 rounded-2xl border border-border bg-card p-8 text-center">
+        <p className="text-sm text-muted-foreground">
+          Showtime and theater seat selection is available for movie and indoor theater shows only.
+        </p>
+        <Button asChild variant="outline" className="rounded-full">
+          <Link to={`/events/${event.id}`}>Back to event details</Link>
         </Button>
       </div>
     );
@@ -104,12 +120,18 @@ export function EventBookingPage() {
 
   const isPast = new Date(event.dateTime) <= new Date();
   const soldOut = event.seatsAvailable <= 0;
-  const maxTickets = Math.max(1, event.seatsAvailable);
   const unitPrice = Number(event.ticketPrice);
-  const totalPreview = (unitPrice * tickets).toFixed(2);
+  const ticketCount = selectedSeats.length;
+  const totalPreview = (unitPrice * ticketCount).toFixed(2);
 
   const handleLanguageChange = (lang: string): void => {
     setSearchParams({ lang });
+  };
+
+  const handleToggleSeat = (seatId: string): void => {
+    setSelectedSeats((prev) =>
+      prev.includes(seatId) ? prev.filter((s) => s !== seatId) : [...prev, seatId],
+    );
   };
 
   const handleConfirmBooking = (): void => {
@@ -117,8 +139,9 @@ export function EventBookingPage() {
       navigate('/login');
       return;
     }
+    if (ticketCount < 1) return;
     setBookingSuccess(null);
-    bookMutation.mutate(tickets);
+    bookMutation.mutate(ticketCount);
   };
 
   return (
@@ -280,7 +303,10 @@ export function EventBookingPage() {
                 key={slot.id}
                 type="button"
                 disabled={isPast || soldOut}
-                onClick={() => setSelectedShowtime(slot)}
+                onClick={() => {
+                  setSelectedShowtime(slot);
+                  setSelectedSeats([]);
+                }}
                 className={`min-w-[116px] rounded-xl border px-4 py-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   isSelected
                     ? 'border-indigo-600 bg-indigo-600/10 text-indigo-700 dark:text-indigo-300'
@@ -294,48 +320,40 @@ export function EventBookingPage() {
           })}
         </div>
 
-        {/* Inline Ticket Confirmation Bar once a Showtime is Selected */}
+        {/* Theater Seat Map + Confirmation Bar once a Showtime is Selected */}
         {selectedShowtime && !isPast && !soldOut && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/40 p-4">
-            <div>
-              <p className="text-sm font-semibold text-foreground">
-                {selectedLanguage} · {selectedShowtime.time} ({selectedShowtime.format})
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Total: <span className="font-semibold text-foreground">${totalPreview}</span>
-              </p>
-            </div>
+          <div className="mt-4 space-y-4">
+            <TheaterSeatMap
+              totalSeats={event.totalSeats}
+              seatsAvailable={event.seatsAvailable}
+              ticketPrice={unitPrice}
+              selectedSeats={selectedSeats}
+              onToggleSeat={handleToggleSeat}
+            />
 
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 rounded-full border border-border bg-background px-2 py-1">
-                <button
-                  type="button"
-                  aria-label="Decrease tickets"
-                  disabled={tickets <= 1 || bookMutation.isPending}
-                  onClick={() => setTickets((t) => Math.max(1, t - 1))}
-                  className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-muted disabled:opacity-40"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span className="w-6 text-center text-sm font-semibold">{tickets}</span>
-                <button
-                  type="button"
-                  aria-label="Increase tickets"
-                  disabled={tickets >= maxTickets || bookMutation.isPending}
-                  onClick={() => setTickets((t) => Math.min(maxTickets, t + 1))}
-                  className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-muted disabled:opacity-40"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/40 p-4">
+              <div>
+                <p className="text-sm font-semibold text-foreground">
+                  {selectedLanguage} · {selectedShowtime.time} ({selectedShowtime.format})
+                </p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {ticketCount > 0
+                    ? `Seats: ${selectedSeats.join(', ')} · Total: $${totalPreview}`
+                    : 'Select one or more seats from the theater map above.'}
+                </p>
               </div>
 
               <Button
                 size="lg"
-                disabled={bookMutation.isPending}
+                disabled={ticketCount < 1 || bookMutation.isPending}
                 onClick={handleConfirmBooking}
                 className="rounded-full bg-zinc-900 px-6 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
               >
-                {bookMutation.isPending ? 'Booking...' : 'Confirm Booking'}
+                {bookMutation.isPending
+                  ? 'Booking...'
+                  : ticketCount > 0
+                    ? `Confirm ${ticketCount} Seat${ticketCount > 1 ? 's' : ''} ($${totalPreview})`
+                    : 'Select Seats'}
               </Button>
             </div>
           </div>

@@ -231,7 +231,7 @@ export function HomePage() {
       )}
 
       {/* All Events + Horizontal Pill Filter Bar */}
-      <section className="mx-auto max-w-6xl space-y-6 px-4">
+      <section className="mx-auto max-w-7xl space-y-6 px-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
             All events

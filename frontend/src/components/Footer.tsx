@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 export function Footer() {
   return (
     <footer className="border-t border-zinc-800 bg-zinc-950 text-zinc-300">
-      <div className="mx-auto max-w-6xl px-4 py-10">
+      <div className="mx-auto px-10 py-10">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-2">
             <p className="font-display text-lg font-bold text-white">Tada Tickets</p>

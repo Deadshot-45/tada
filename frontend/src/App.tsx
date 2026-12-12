@@ -15,7 +15,7 @@ import { RegisterPage } from './pages/RegisterPage';
 function InnerLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className="min-h-[calc(100vh-61px)] bg-background text-foreground">
-      <div className="mx-auto max-w-6xl px-4 py-8">{children}</div>
+      <div className="mx-auto px-4 py-8 lg:px-16">{children}</div>
     </main>
   );
 }

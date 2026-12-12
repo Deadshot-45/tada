@@ -24,7 +24,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
       <nav
         aria-label="Primary navigation"
-        className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8"
+        className="mx-auto flex items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8"
       >
         <Link to="/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-foreground">
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">

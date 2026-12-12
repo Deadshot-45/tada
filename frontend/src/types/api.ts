@@ -20,6 +20,7 @@ export interface EventItem {
   description: string | null;
   venue: string;
   category: string;
+  imageUrl: string | null;
   dateTime: string;
   ticketPrice: string | number;
   totalSeats: number;
