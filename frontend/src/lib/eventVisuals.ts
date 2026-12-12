@@ -84,6 +84,28 @@ export function getCategoryVisual(category: string): CategoryVisual {
   return CATEGORY_VISUALS[category.toUpperCase()] ?? DEFAULT_VISUAL;
 }
 
+const CATEGORY_IMAGES: Record<string, string> = {
+  MOVIE:
+    'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=900&q=80',
+  CONCERT:
+    'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=900&q=80',
+  TECH:
+    'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=900&q=80',
+  SPORTS:
+    'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=900&q=80',
+  THEATRE:
+    'https://images.unsplash.com/photo-1503095396549-807759245b35?auto=format&fit=crop&w=900&q=80',
+  CONFERENCE:
+    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=900&q=80',
+};
+
+const DEFAULT_EVENT_IMAGE =
+  'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=900&q=80';
+
+export function getEventImageUrl(category: string): string {
+  return CATEGORY_IMAGES[category.trim().toUpperCase()] ?? DEFAULT_EVENT_IMAGE;
+}
+
 export function formatShortEventDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     weekday: 'short',
@@ -110,7 +132,8 @@ const CATEGORY_LANGUAGES: Record<string, string[]> = {
 };
 
 export function isMovieEvent(category: string): boolean {
-  return category.trim().toUpperCase() === 'MOVIE';
+  const normalized = category.trim().toUpperCase();
+  return normalized === 'MOVIE' || normalized === 'THEATRE' || normalized === 'THEATER';
 }
 
 export function getEventLanguages(category: string): string[] {
