@@ -11,6 +11,9 @@ import {
   fetchEvents,
   type CreateEventPayload,
 } from '../api/events';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Input } from '../components/ui/input';
 
 const createEventFormSchema = z.object({
   eventCode: z.string().trim().min(1, 'Event code is required'),
@@ -96,149 +99,131 @@ export function AdminEventsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Admin — Event Management</h1>
-        <p className="text-sm text-slate-600">Create events, add capacity, or remove events.</p>
+        <h1 className="font-display text-2xl font-bold text-foreground">
+          Admin — Event Management
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Create events, add capacity, or remove events.
+        </p>
       </div>
 
       {actionError && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
           {actionError}
         </div>
       )}
 
-      <form
-        onSubmit={handleSubmit(onCreate)}
-        className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2"
-      >
-        <h2 className="text-lg font-semibold text-slate-900 sm:col-span-2">Create New Event</h2>
+      <Card className="p-6 shadow-sm">
+        <form onSubmit={handleSubmit(onCreate)} className="grid gap-4 sm:grid-cols-2">
+          <h2 className="font-display text-lg font-semibold text-foreground sm:col-span-2">
+            Create New Event
+          </h2>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700">Event Code</label>
-          <input
-            type="text"
-            placeholder="CONF-2027"
-            {...register('eventCode')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          {errors.eventCode && (
-            <p className="mt-1 text-xs text-red-600">{errors.eventCode.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-slate-700">Name</label>
-          <input
-            type="text"
-            {...register('name')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-slate-700">Venue</label>
-          <input
-            type="text"
-            {...register('venue')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          {errors.venue && <p className="mt-1 text-xs text-red-600">{errors.venue.message}</p>}
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-slate-700">Category</label>
-          <input
-            type="text"
-            placeholder="TECH"
-            {...register('category')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          {errors.category && (
-            <p className="mt-1 text-xs text-red-600">{errors.category.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-slate-700">Date & Time</label>
-          <input
-            type="datetime-local"
-            {...register('dateTime')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          {errors.dateTime && (
-            <p className="mt-1 text-xs text-red-600">{errors.dateTime.message}</p>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">Price ($)</label>
-            <input
-              type="number"
-              step="0.01"
-              min={0}
-              {...register('ticketPrice')}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            <label className="block text-xs font-medium text-foreground">Event Code</label>
+            <Input
+              type="text"
+              placeholder="CONF-2027"
+              {...register('eventCode')}
+              className="mt-1"
             />
-            {errors.ticketPrice && (
-              <p className="mt-1 text-xs text-red-600">{errors.ticketPrice.message}</p>
+            {errors.eventCode && (
+              <p className="mt-1 text-xs text-destructive">{errors.eventCode.message}</p>
             )}
           </div>
+
           <div>
-            <label className="block text-xs font-medium text-slate-700">Total Seats</label>
-            <input
-              type="number"
-              min={1}
-              {...register('totalSeats')}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            {errors.totalSeats && (
-              <p className="mt-1 text-xs text-red-600">{errors.totalSeats.message}</p>
+            <label className="block text-xs font-medium text-foreground">Name</label>
+            <Input type="text" {...register('name')} className="mt-1" />
+            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>}
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-foreground">Venue</label>
+            <Input type="text" {...register('venue')} className="mt-1" />
+            {errors.venue && (
+              <p className="mt-1 text-xs text-destructive">{errors.venue.message}</p>
             )}
           </div>
-        </div>
 
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-medium text-slate-700">Description (optional)</label>
-          <input
-            type="text"
-            {...register('description')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Category</label>
+            <Input type="text" placeholder="TECH" {...register('category')} className="mt-1" />
+            {errors.category && (
+              <p className="mt-1 text-xs text-destructive">{errors.category.message}</p>
+            )}
+          </div>
 
-        <div className="sm:col-span-2">
-          <button
-            type="submit"
-            disabled={isSubmitting || createMutation.isPending}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {createMutation.isPending ? 'Creating...' : 'Create Event'}
-          </button>
-        </div>
-      </form>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Date &amp; Time</label>
+            <Input type="datetime-local" {...register('dateTime')} className="mt-1" />
+            {errors.dateTime && (
+              <p className="mt-1 text-xs text-destructive">{errors.dateTime.message}</p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-foreground">Price ($)</label>
+              <Input
+                type="number"
+                step="0.01"
+                min={0}
+                {...register('ticketPrice')}
+                className="mt-1"
+              />
+              {errors.ticketPrice && (
+                <p className="mt-1 text-xs text-destructive">{errors.ticketPrice.message}</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground">Total Seats</label>
+              <Input type="number" min={1} {...register('totalSeats')} className="mt-1" />
+              {errors.totalSeats && (
+                <p className="mt-1 text-xs text-destructive">{errors.totalSeats.message}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-foreground">
+              Description (optional)
+            </label>
+            <Input type="text" {...register('description')} className="mt-1" />
+          </div>
+
+          <div className="sm:col-span-2">
+            <Button type="submit" disabled={isSubmitting || createMutation.isPending}>
+              {createMutation.isPending ? 'Creating...' : 'Create Event'}
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-slate-900">Existing Events</h2>
-        {isLoading && <p className="text-sm text-slate-600">Loading events...</p>}
+        <h2 className="font-display text-lg font-semibold text-foreground">Existing Events</h2>
+        {isLoading && <p className="text-sm text-muted-foreground">Loading events...</p>}
         {events.map((event) => (
-          <div
+          <Card
             key={event.id}
-            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+            className="flex flex-wrap items-center justify-between gap-4 p-4 shadow-sm"
           >
             <div>
-              <p className="font-semibold text-slate-900">
+              <p className="font-semibold text-foreground">
                 {event.name}{' '}
-                <span className="font-mono text-xs text-slate-500">({event.eventCode})</span>
+                <span className="font-mono text-xs text-muted-foreground">({event.eventCode})</span>
               </p>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-muted-foreground tabular-nums">
                 {event.seatsAvailable} / {event.totalSeats} seats · $
                 {Number(event.ticketPrice).toFixed(2)}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <input
+              <Input
                 type="number"
                 min={1}
                 placeholder="+Seats"
@@ -246,24 +231,22 @@ export function AdminEventsPage() {
                 onChange={(e) =>
                   setSeatsToAdd((prev) => ({ ...prev, [event.id]: Number(e.target.value) }))
                 }
-                className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                className="w-24"
               />
-              <button
-                type="button"
-                onClick={() => handleAddSeats(event.id)}
-                className="rounded-lg border border-indigo-300 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
-              >
+              <Button type="button" variant="outline" size="sm" onClick={() => handleAddSeats(event.id)}>
                 Add Seats
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => deleteMutation.mutate(event.id)}
-                className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50"
+                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 Delete
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         ))}
       </div>
     </div>

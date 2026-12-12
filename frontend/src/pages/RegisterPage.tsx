@@ -4,6 +4,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { apiFetch, ApiError } from '../api/client';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Input } from '../components/ui/input';
 import { useAuth } from '../context/AuthContext';
 import type { AuthResponse } from '../types/api';
 
@@ -43,73 +46,63 @@ export function RegisterPage() {
   };
 
   return (
-    <section className="mx-auto mt-10 max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-slate-900">Create account</h1>
-      <p className="mt-1 text-sm text-slate-600">Register to book tickets for upcoming events.</p>
+    <Card className="mx-auto mt-10 max-w-md shadow-sm">
+      <CardHeader>
+        <CardTitle className="text-xl">Create account</CardTitle>
+        <CardDescription>Register to book tickets for upcoming events.</CardDescription>
+      </CardHeader>
 
-      {serverError && (
-        <div role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {serverError}
-        </div>
-      )}
+      <CardContent>
+        {serverError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {serverError}
+          </div>
+        )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4">
-        <div>
-          <label htmlFor="reg-name" className="block text-sm font-medium text-slate-700">
-            Full Name
-          </label>
-          <input
-            id="reg-name"
-            type="text"
-            {...register('name')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-          />
-          {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
-        </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div>
+            <label htmlFor="reg-name" className="block text-sm font-medium text-foreground">
+              Full Name
+            </label>
+            <Input id="reg-name" type="text" {...register('name')} className="mt-1" />
+            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>}
+          </div>
 
-        <div>
-          <label htmlFor="reg-email" className="block text-sm font-medium text-slate-700">
-            Email
-          </label>
-          <input
-            id="reg-email"
-            type="email"
-            {...register('email')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-          />
-          {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}
-        </div>
+          <div>
+            <label htmlFor="reg-email" className="block text-sm font-medium text-foreground">
+              Email
+            </label>
+            <Input id="reg-email" type="email" {...register('email')} className="mt-1" />
+            {errors.email && (
+              <p className="mt-1 text-xs text-destructive">{errors.email.message}</p>
+            )}
+          </div>
 
-        <div>
-          <label htmlFor="reg-password" className="block text-sm font-medium text-slate-700">
-            Password
-          </label>
-          <input
-            id="reg-password"
-            type="password"
-            {...register('password')}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-          />
-          {errors.password && (
-            <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
-          )}
-        </div>
+          <div>
+            <label htmlFor="reg-password" className="block text-sm font-medium text-foreground">
+              Password
+            </label>
+            <Input id="reg-password" type="password" {...register('password')} className="mt-1" />
+            {errors.password && (
+              <p className="mt-1 text-xs text-destructive">{errors.password.message}</p>
+            )}
+          </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-        >
-          {isSubmitting ? 'Creating account...' : 'Register'}
-        </button>
-      </form>
+          <Button type="submit" disabled={isSubmitting} className="w-full">
+            {isSubmitting ? 'Creating account...' : 'Register'}
+          </Button>
+        </form>
 
-      <p className="mt-4 text-center text-sm text-slate-600">
-        Already have an account?{' '}
-        <Link to="/login" className="font-medium text-indigo-600 hover:underline">
-          Sign in
-        </Link>
-      </p>
-    </section>
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          Already have an account?{' '}
+          <Link to="/login" className="font-medium text-primary hover:underline">
+            Sign in
+          </Link>
+        </p>
+      </CardContent>
+    </Card>
   );
 }

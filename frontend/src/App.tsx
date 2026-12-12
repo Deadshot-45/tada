@@ -1,27 +1,74 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AdminEventsPage } from './pages/AdminEventsPage';
 import { EventsPage } from './pages/EventsPage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
 import { RegisterPage } from './pages/RegisterPage';
 
-function ProtectedRoutes() {
+function InnerLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="min-h-[calc(100vh-61px)] bg-background text-foreground">
+      <div className="mx-auto max-w-6xl px-4 py-8">{children}</div>
+    </main>
+  );
+}
+
+function AppRoutes() {
   const { user } = useAuth();
 
   return (
     <Routes>
-      <Route path="/" element={<EventsPage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+      <Route
+        path="/"
+        element={
+          <main className="min-h-[calc(100vh-61px)] bg-background text-foreground">
+            <HomePage />
+          </main>
+        }
+      />
+      <Route
+        path="/events"
+        element={
+          <InnerLayout>
+            <EventsPage />
+          </InnerLayout>
+        }
+      />
+      <Route
+        path="/login"
+        element={
+          <InnerLayout>
+            <LoginPage />
+          </InnerLayout>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <InnerLayout>
+            <RegisterPage />
+          </InnerLayout>
+        }
+      />
       <Route
         path="/bookings"
-        element={user ? <MyBookingsPage /> : <Navigate to="/login" replace />}
+        element={
+          <InnerLayout>
+            {user ? <MyBookingsPage /> : <Navigate to="/login" replace />}
+          </InnerLayout>
+        }
       />
       <Route
         path="/admin"
-        element={user?.role === 'ADMIN' ? <AdminEventsPage /> : <Navigate to="/" replace />}
+        element={
+          <InnerLayout>
+            {user?.role === 'ADMIN' ? <AdminEventsPage /> : <Navigate to="/" replace />}
+          </InnerLayout>
+        }
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -30,13 +77,13 @@ function ProtectedRoutes() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Navbar />
-        <main className="mx-auto max-w-6xl px-4 py-8">
-          <ProtectedRoutes />
-        </main>
-      </BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Navbar />
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

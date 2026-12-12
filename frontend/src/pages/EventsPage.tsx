@@ -3,6 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { fetchEvents } from '../api/events';
 import { BookingModal } from '../components/BookingModal';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
+import { Input } from '../components/ui/input';
 import { useAuth } from '../context/AuthContext';
 import type { EventItem, EventSearchFilters } from '../types/api';
 
@@ -41,91 +45,85 @@ export function EventsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Upcoming Events</h1>
-          <p className="text-sm text-slate-600">Search, filter, and book tickets in real time.</p>
-        </div>
+      <div>
+        <h1 className="font-display text-2xl font-bold text-foreground">Upcoming Events</h1>
+        <p className="text-sm text-muted-foreground">
+          Search, filter, and book tickets in real time.
+        </p>
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-        <input
+      <Card className="grid gap-3 p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <Input
           type="text"
           placeholder="Search event name..."
           value={filters.name ?? ''}
           onChange={(e) => updateFilter('name', e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
         />
-        <input
+        <Input
           type="text"
           placeholder="Filter by venue..."
           value={filters.venue ?? ''}
           onChange={(e) => updateFilter('venue', e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
         />
-        <input
+        <Input
           type="text"
           placeholder="Exact category (e.g. TECH)"
           value={filters.category ?? ''}
           onChange={(e) => updateFilter('category', e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
         />
         <div className="flex gap-2">
-          <input
+          <Input
             type="number"
             min={0}
             placeholder="Min $"
             value={filters.minPrice ?? ''}
             onChange={(e) => updateFilter('minPrice', e.target.value)}
-            className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-1/2"
           />
-          <input
+          <Input
             type="number"
             min={0}
             placeholder="Max $"
             value={filters.maxPrice ?? ''}
             onChange={(e) => updateFilter('maxPrice', e.target.value)}
-            className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-1/2"
           />
         </div>
         <div className="flex items-center gap-2 sm:col-span-2">
-          <label className="text-xs font-medium text-slate-600">From</label>
-          <input
+          <label className="text-xs font-medium text-muted-foreground">From</label>
+          <Input
             type="date"
             value={filters.startDate ?? ''}
             onChange={(e) => updateFilter('startDate', e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
-          <label className="text-xs font-medium text-slate-600">To</label>
-          <input
+          <label className="text-xs font-medium text-muted-foreground">To</label>
+          <Input
             type="date"
             value={filters.endDate ?? ''}
             onChange={(e) => updateFilter('endDate', e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div className="flex justify-end sm:col-span-2">
-          <button
-            type="button"
-            onClick={() => setFilters(EMPTY_FILTERS)}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
+          <Button type="button" variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>
             Reset Filters
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
-      {isLoading && <p className="text-sm text-slate-600">Loading events...</p>}
+      {isLoading && <p className="text-sm text-muted-foreground">Loading events...</p>}
       {error && (
-        <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+        >
           Failed to load events.
         </div>
       )}
 
       {!isLoading && !error && events.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+        <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
           No events match your current filters.
-        </div>
+        </Card>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -134,46 +132,41 @@ export function EventsPage() {
           const soldOut = event.seatsAvailable <= 0;
 
           return (
-            <article
-              key={event.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-            >
-              <div>
+            <Card key={event.id} className="flex flex-col justify-between shadow-sm">
+              <CardHeader className="space-y-3 pb-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-                    {event.category}
+                  <Badge>{event.category}</Badge>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {event.eventCode}
                   </span>
-                  <span className="text-xs font-mono text-slate-500">{event.eventCode}</span>
                 </div>
-                <h2 className="mt-3 text-lg font-semibold text-slate-900">{event.name}</h2>
-                <p className="mt-1 text-sm text-slate-600">{event.venue}</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {new Date(event.dateTime).toLocaleString()}
-                </p>
-                {event.description && (
-                  <p className="mt-2 line-clamp-2 text-sm text-slate-600">{event.description}</p>
-                )}
-              </div>
+                <CardTitle>{event.name}</CardTitle>
+              </CardHeader>
 
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
+              <CardContent className="space-y-1.5 pb-4 text-sm text-muted-foreground">
+                <p className="font-medium text-foreground">{event.venue}</p>
+                <p className="text-xs tabular-nums">{new Date(event.dateTime).toLocaleString()}</p>
+                {event.description && <p className="line-clamp-2 pt-1">{event.description}</p>}
+              </CardContent>
+
+              <CardFooter className="justify-between border-t border-border pt-4">
                 <div>
-                  <p className="text-base font-bold text-slate-900">
+                  <p className="font-display text-base font-bold text-foreground tabular-nums">
                     ${Number(event.ticketPrice).toFixed(2)}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground tabular-nums">
                     {event.seatsAvailable} / {event.totalSeats} seats left
                   </p>
                 </div>
-                <button
+                <Button
                   type="button"
                   disabled={isPast || soldOut}
                   onClick={() => handleBookClick(event)}
-                  className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
                   {isPast ? 'Ended' : soldOut ? 'Sold Out' : 'Book'}
-                </button>
-              </div>
-            </article>
+                </Button>
+              </CardFooter>
+            </Card>
           );
         })}
       </div>

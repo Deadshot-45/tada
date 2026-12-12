@@ -3,6 +3,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import { bookTicketsApi } from '../api/events';
 import type { EventItem } from '../types/api';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import { Input } from './ui/input';
 
 interface BookingModalProps {
   event: EventItem;
@@ -41,34 +50,20 @@ export function BookingModal({ event, onClose }: BookingModalProps) {
   const totalPreview = Number.isFinite(price * tickets) ? (price * tickets).toFixed(2) : '0.00';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="booking-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-    >
-      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 id="booking-modal-title" className="text-lg font-semibold text-slate-900">
-              Book Tickets — {event.name}
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {event.venue} · {event.seatsAvailable} seats left
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
-          >
-            ✕
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Book Tickets — {event.name}</DialogTitle>
+          <DialogDescription>
+            {event.venue} · {event.seatsAvailable} seats left
+          </DialogDescription>
+        </DialogHeader>
 
         {(validationError || mutation.error) && (
-          <div role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          >
             {validationError ??
               (mutation.error instanceof ApiError
                 ? mutation.error.message
@@ -78,10 +73,10 @@ export function BookingModal({ event, onClose }: BookingModalProps) {
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label htmlFor="ticket-count" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="ticket-count" className="block text-sm font-medium text-foreground">
               Number of tickets
             </label>
-            <input
+            <Input
               id="ticket-count"
               type="number"
               min={1}
@@ -89,33 +84,25 @@ export function BookingModal({ event, onClose }: BookingModalProps) {
               step={1}
               value={tickets}
               onChange={(e) => setTickets(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5"
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm">
-            <span className="text-slate-600">Total price</span>
-            <span className="font-semibold text-slate-900">${totalPreview}</span>
+          <div className="flex items-center justify-between rounded-lg border border-border bg-muted p-3 text-sm">
+            <span className="text-muted-foreground">Total price</span>
+            <span className="font-semibold text-foreground tabular-nums">${totalPreview}</span>
           </div>
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={mutation.isPending || event.seatsAvailable === 0}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" disabled={mutation.isPending || event.seatsAvailable === 0}>
               {mutation.isPending ? 'Booking...' : 'Confirm Booking'}
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

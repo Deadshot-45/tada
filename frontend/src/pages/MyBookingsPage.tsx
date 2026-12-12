@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import { cancelBookingApi, fetchMyBookings } from '../api/bookings';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 
 export function MyBookingsPage() {
   const queryClient = useQueryClient();
@@ -21,29 +24,37 @@ export function MyBookingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">My Bookings</h1>
-        <p className="text-sm text-slate-600">View your ticket receipts and manage cancellations.</p>
+        <h1 className="font-display text-2xl font-bold text-foreground">My Bookings</h1>
+        <p className="text-sm text-muted-foreground">
+          View your ticket receipts and manage cancellations.
+        </p>
       </div>
 
       {cancelMutation.error && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
           {cancelMutation.error instanceof ApiError
             ? cancelMutation.error.message
             : 'Unable to cancel booking.'}
         </div>
       )}
 
-      {isLoading && <p className="text-sm text-slate-600">Loading bookings...</p>}
+      {isLoading && <p className="text-sm text-muted-foreground">Loading bookings...</p>}
       {error && (
-        <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+        >
           Failed to load bookings.
         </div>
       )}
 
       {!isLoading && !error && bookings.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+        <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
           You have not booked any tickets yet.
-        </div>
+        </Card>
       )}
 
       <div className="space-y-3">
@@ -52,41 +63,40 @@ export function MyBookingsPage() {
           const isPast = new Date(booking.event.dateTime) <= new Date();
 
           return (
-            <div
+            <Card
               key={booking.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              className="flex flex-wrap items-center justify-between gap-4 p-5 shadow-sm"
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-semibold text-slate-900">{booking.event.name}</h2>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      isCancelled
-                        ? 'bg-slate-100 text-slate-600'
-                        : 'bg-emerald-50 text-emerald-700'
-                    }`}
-                  >
+                  <h2 className="font-display text-lg font-semibold text-foreground">
+                    {booking.event.name}
+                  </h2>
+                  <Badge variant={isCancelled ? 'outline' : 'secondary'}>
                     {booking.status}
-                  </span>
+                  </Badge>
                 </div>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted-foreground tabular-nums">
                   {booking.event.venue} · {new Date(booking.event.dateTime).toLocaleString()}
                 </p>
-                <p className="text-sm text-slate-700">
+                <p className="text-sm text-foreground">
                   {booking.tickets} ticket{booking.tickets > 1 ? 's' : ''} · Total paid:{' '}
-                  <span className="font-semibold">${Number(booking.totalPrice).toFixed(2)}</span>
+                  <span className="font-semibold tabular-nums">
+                    ${Number(booking.totalPrice).toFixed(2)}
+                  </span>
                 </p>
               </div>
 
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 disabled={isCancelled || isPast || cancelMutation.isPending}
                 onClick={() => cancelMutation.mutate(booking.id)}
-                className="rounded-lg border border-red-300 px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 {isCancelled ? 'Cancelled' : isPast ? 'Event Ended' : 'Cancel Booking'}
-              </button>
-            </div>
+              </Button>
+            </Card>
           );
         })}
       </div>
