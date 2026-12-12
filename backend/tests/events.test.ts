@@ -33,6 +33,7 @@ describe('Events API', () => {
           name: 'TypeScript Conf',
           venue: 'Grand Hall',
           category: 'TECH',
+          imageUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
           dateTime: futureDate(10),
           ticketPrice: 49.99,
           totalSeats: 100,
@@ -42,6 +43,7 @@ describe('Events API', () => {
       expect(res.body.event).toMatchObject({
         eventCode: 'CONF-2027',
         name: 'TypeScript Conf',
+        imageUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
         totalSeats: 100,
         seatsAvailable: 100,
       });
