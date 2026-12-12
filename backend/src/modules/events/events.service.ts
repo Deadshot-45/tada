@@ -1,7 +1,44 @@
-import { Prisma, type Event } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import type { CreateEventInput, SearchEventsInput, UpdateEventInput } from './events.schema.js';
+
+const eventInclude = {
+  images: {
+    orderBy: [{ isCover: 'desc' as const }, { createdAt: 'asc' as const }],
+  },
+};
+
+type EventWithImages = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
+
+export interface EventResponse extends EventWithImages {
+  imageUrl: string | null;
+}
+
+function serializeEvent(event: EventWithImages): EventResponse {
+  const cover = event.images.find((img) => img.isCover) ?? event.images[0];
+  return {
+    ...event,
+    imageUrl: cover?.url ?? null,
+  };
+}
+
+function normalizeInputImages(
+  imageUrl?: string,
+  images?: Array<{ url: string; isCover?: boolean }>,
+): Array<{ url: string; isCover: boolean }> {
+  if (images && images.length > 0) {
+    const hasCover = images.some((img) => img.isCover);
+    return images.map((img, idx) => ({
+      url: img.url,
+      isCover: hasCover ? Boolean(img.isCover) : idx === 0,
+    }));
+  }
+  if (imageUrl) {
+    return [{ url: imageUrl, isCover: true }];
+  }
+  return [];
+}
 
 function mapPrismaEventError(err: unknown): never {
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
@@ -15,33 +52,55 @@ function mapPrismaEventError(err: unknown): never {
   throw err;
 }
 
-export async function createEvent(input: CreateEventInput): Promise<Event> {
+export async function createEvent(input: CreateEventInput): Promise<EventResponse> {
+  const imagesToCreate = normalizeInputImages(input.imageUrl, input.images);
+
   try {
-    return await prisma.event.create({
+    const created = await prisma.event.create({
       data: {
         eventCode: input.eventCode,
         name: input.name,
         description: input.description ?? null,
         venue: input.venue,
         category: input.category,
-        imageUrl: input.imageUrl ?? null,
         dateTime: input.dateTime,
         ticketPrice: input.ticketPrice,
         totalSeats: input.totalSeats,
         seatsAvailable: input.totalSeats,
+        ...(imagesToCreate.length > 0
+          ? { images: { create: imagesToCreate } }
+          : {}),
       },
+      include: eventInclude,
     });
+    return serializeEvent(created);
   } catch (err) {
     mapPrismaEventError(err);
   }
 }
 
-export async function updateEvent(id: string, input: UpdateEventInput): Promise<Event> {
+export async function updateEvent(id: string, input: UpdateEventInput): Promise<EventResponse> {
+  const { imageUrl, images, ...scalarData } = input;
+  const hasImageUpdate = imageUrl !== undefined || images !== undefined;
+  const nextImages = hasImageUpdate ? normalizeInputImages(imageUrl, images) : [];
+
   try {
-    return await prisma.event.update({
+    const updated = await prisma.event.update({
       where: { id },
-      data: input,
+      data: {
+        ...scalarData,
+        ...(hasImageUpdate
+          ? {
+              images: {
+                deleteMany: {},
+                ...(nextImages.length > 0 ? { create: nextImages } : {}),
+              },
+            }
+          : {}),
+      },
+      include: eventInclude,
     });
+    return serializeEvent(updated);
   } catch (err) {
     mapPrismaEventError(err);
   }
@@ -55,21 +114,26 @@ export async function deleteEvent(id: string): Promise<void> {
   }
 }
 
-export async function listEvents(): Promise<Event[]> {
-  return prisma.event.findMany({
+export async function listEvents(): Promise<EventResponse[]> {
+  const events = await prisma.event.findMany({
+    include: eventInclude,
     orderBy: { dateTime: 'asc' },
   });
+  return events.map(serializeEvent);
 }
 
-export async function getEventById(id: string): Promise<Event> {
-  const event = await prisma.event.findUnique({ where: { id } });
+export async function getEventById(id: string): Promise<EventResponse> {
+  const event = await prisma.event.findUnique({
+    where: { id },
+    include: eventInclude,
+  });
   if (!event) {
     throw new AppError(404, 'Event not found');
   }
-  return event;
+  return serializeEvent(event);
 }
 
-export async function searchEvents(filters: SearchEventsInput): Promise<Event[]> {
+export async function searchEvents(filters: SearchEventsInput): Promise<EventResponse[]> {
   const where: Prisma.EventWhereInput = {};
 
   if (filters.name) {
@@ -94,8 +158,10 @@ export async function searchEvents(filters: SearchEventsInput): Promise<Event[]>
     };
   }
 
-  return prisma.event.findMany({
+  const events = await prisma.event.findMany({
     where,
+    include: eventInclude,
     orderBy: { dateTime: 'asc' },
   });
+  return events.map(serializeEvent);
 }

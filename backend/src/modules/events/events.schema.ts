@@ -7,6 +7,11 @@ const optionalImageUrl = z
   .transform((val) => (val === '' ? undefined : val))
   .optional();
 
+const imageItemSchema = z.object({
+  url: z.string().trim().min(1, 'Image URL is required').max(2_000_000),
+  isCover: z.boolean().optional(),
+});
+
 export const createEventSchema = z.object({
   eventCode: z.string().trim().min(1, 'Event code is required').max(50),
   name: z.string().trim().min(1, 'Name is required').max(150),
@@ -14,6 +19,7 @@ export const createEventSchema = z.object({
   venue: z.string().trim().min(1, 'Venue is required').max(150),
   category: z.string().trim().min(1, 'Category is required').max(60),
   imageUrl: optionalImageUrl,
+  images: z.array(imageItemSchema).optional(),
   dateTime: z.coerce.date(),
   ticketPrice: z.coerce.number().nonnegative('Ticket price must be non-negative'),
   totalSeats: z.coerce.number().int('Total seats must be an integer').positive('Total seats must be positive'),
@@ -27,6 +33,7 @@ export const updateEventSchema = z
     venue: z.string().trim().min(1).max(150).optional(),
     category: z.string().trim().min(1).max(60).optional(),
     imageUrl: optionalImageUrl,
+    images: z.array(imageItemSchema).optional(),
     dateTime: z.coerce.date().optional(),
     ticketPrice: z.coerce.number().nonnegative().optional(),
   })

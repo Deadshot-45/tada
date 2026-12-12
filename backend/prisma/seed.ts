@@ -177,20 +177,27 @@ async function main(): Promise<void> {
   });
 
   for (const event of SAMPLE_EVENTS) {
+    const { imageUrl, ...eventFields } = event;
     await prisma.event.upsert({
       where: { eventCode: event.eventCode },
       update: {
-        name: event.name,
-        description: event.description,
-        venue: event.venue,
-        category: event.category,
-        imageUrl: event.imageUrl,
-        dateTime: event.dateTime,
-        ticketPrice: event.ticketPrice,
-        totalSeats: event.totalSeats,
-        seatsAvailable: event.seatsAvailable,
+        name: eventFields.name,
+        description: eventFields.description,
+        venue: eventFields.venue,
+        category: eventFields.category,
+        dateTime: eventFields.dateTime,
+        ticketPrice: eventFields.ticketPrice,
+        totalSeats: eventFields.totalSeats,
+        seatsAvailable: eventFields.seatsAvailable,
+        images: {
+          deleteMany: {},
+          ...(imageUrl ? { create: [{ url: imageUrl, isCover: true }] } : {}),
+        },
       },
-      create: event,
+      create: {
+        ...eventFields,
+        ...(imageUrl ? { images: { create: [{ url: imageUrl, isCover: true }] } } : {}),
+      },
     });
   }
 
