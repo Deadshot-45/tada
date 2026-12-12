@@ -1,100 +1,76 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowRight, Calendar as CalendarIcon, Search } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+  Ticket,
+} from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchEvents } from '../api/events';
 import { BookingModal } from '../components/BookingModal';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Calendar } from '../components/ui/calendar';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
 import { useAuth } from '../context/AuthContext';
+import {
+  formatOnwardsPrice,
+  formatShortEventDate,
+  getCategoryVisual,
+} from '../lib/eventVisuals';
 import type { EventItem, EventSearchFilters } from '../types/api';
 
-const DEFAULT_CATEGORIES = ['CONCERT', 'SPORTS', 'CONFERENCE', 'THEATRE', 'TECH'];
-
-function formatEventDate(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-function formatPrice(value: string | number): string {
-  const num = Number(value);
-  return Number.isNaN(num) ? '$0.00' : `$${num.toFixed(2)}`;
-}
+const QUICK_CATEGORIES = ['CONCERT', 'TECH', 'SPORTS', 'THEATRE', 'CONFERENCE'];
 
 export function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+
+  const [heroIndex, setHeroIndex] = useState(0);
   const [searchText, setSearchText] = useState('');
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [appliedFilters, setAppliedFilters] = useState<EventSearchFilters>({});
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [underFifty, setUnderFifty] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
-  const { data: events = [], isLoading, error, refetch } = useQuery({
-    queryKey: ['events', appliedFilters],
-    queryFn: () => fetchEvents(appliedFilters),
+  const activeFilters = useMemo<EventSearchFilters>(() => {
+    const next: EventSearchFilters = {};
+    if (searchText.trim()) next.name = searchText.trim();
+    if (selectedCategory) next.category = selectedCategory;
+    if (selectedDate) next.startDate = selectedDate.toLocaleDateString('en-CA');
+    if (underFifty) next.maxPrice = '50';
+    return next;
+  }, [searchText, selectedCategory, selectedDate, underFifty]);
+
+  const { data: allEvents = [] } = useQuery({
+    queryKey: ['events', 'spotlight'],
+    queryFn: () => fetchEvents({}),
   });
 
+  const { data: events = [], isLoading, error } = useQuery({
+    queryKey: ['events', activeFilters],
+    queryFn: () => fetchEvents(activeFilters),
+  });
+
+  const spotlightEvents = useMemo(
+    () => allEvents.filter((ev) => ev.seatsAvailable > 0).slice(0, 5),
+    [allEvents],
+  );
+
+  const activeHero =
+    spotlightEvents.length > 0 ? spotlightEvents[heroIndex % spotlightEvents.length] : null;
+  const heroVisual = activeHero ? getCategoryVisual(activeHero.category) : null;
+
   const categories = useMemo(() => {
-    const fromEvents = events.map((ev) => ev.category.toUpperCase());
-    return Array.from(new Set([...DEFAULT_CATEGORIES, ...fromEvents]));
-  }, [events]);
-
-  const featuredEvent = useMemo(() => {
-    const withSeats = events.find((ev) => ev.seatsAvailable > 0);
-    return withSeats ?? events[0] ?? null;
-  }, [events]);
-
-  const handleHeroSearch = (e: React.FormEvent<HTMLFormElement>): void => {
-    e.preventDefault();
-    const nextFilters: EventSearchFilters = {};
-    if (searchText.trim()) {
-      nextFilters.name = searchText.trim();
-    }
-    if (selectedDate) {
-      nextFilters.startDate = selectedDate.toLocaleDateString('en-CA');
-    }
-    if (selectedCategory && selectedCategory !== 'ALL') {
-      nextFilters.category = selectedCategory;
-    }
-    setAppliedFilters(nextFilters);
-
-    const target = document.getElementById('upcoming-events');
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const handleCategoryFilter = (category: string): void => {
-    setSelectedCategory(category);
-    setAppliedFilters((prev) => ({
-      ...prev,
-      category: category || undefined,
-    }));
-  };
-
-  const handleResetFilters = (): void => {
-    setSearchText('');
-    setSelectedDate(undefined);
-    setSelectedCategory('');
-    setAppliedFilters({});
-  };
+    const fromEvents = allEvents.map((ev) => ev.category.toUpperCase());
+    return Array.from(new Set([...QUICK_CATEGORIES, ...fromEvents]));
+  }, [allEvents]);
 
   const handleBookClick = (event: EventItem): void => {
     if (!user) {
@@ -104,327 +80,333 @@ export function HomePage() {
     setSelectedEvent(event);
   };
 
+  const resetFilters = (): void => {
+    setSearchText('');
+    setSelectedCategory('');
+    setSelectedDate(undefined);
+    setUnderFifty(false);
+  };
+
+  const hasActiveFilters = Boolean(searchText || selectedCategory || selectedDate || underFifty);
+
   return (
-    <div className="bg-background text-foreground">
-      {/* Box-Office Hero */}
-      <section className="border-b border-border">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-24">
-          <div className="space-y-8 lg:col-span-7">
-            <div className="space-y-4">
-              <h1 className="font-display text-4xl leading-[0.94] font-black tracking-tight text-foreground uppercase sm:text-6xl lg:text-[4.25rem]">
-                Experience
-                <br />
-                Every Moment
-                <br />
-                <span className="text-brand-accent">Live</span>
-              </h1>
-              <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                Find concerts, sports, conferences, and theatre near you. Reserve verified seats
-                directly from live venue inventory.
-              </p>
-            </div>
+    <div className="space-y-12 pb-16">
+      {/* District-style Spotlight Hero Carousel */}
+      {activeHero && heroVisual && (
+        <section className="relative overflow-hidden border-b border-border/60 bg-background">
+          <div
+            className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${heroVisual.ambient} opacity-80 blur-2xl`}
+          />
+          <div className="relative mx-auto max-w-6xl px-4 py-10 sm:py-14">
+            <div className="flex items-center gap-4">
+              {spotlightEvents.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Previous featured event"
+                  onClick={() =>
+                    setHeroIndex((i) => (i - 1 + spotlightEvents.length) % spotlightEvents.length)
+                  }
+                  className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/70 bg-background/80 text-foreground shadow-sm backdrop-blur hover:bg-background md:flex"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+              )}
 
-            <form
-              onSubmit={handleHeroSearch}
-              className="rounded-xl border border-border bg-card p-2 shadow-sm"
-            >
-              <div className="grid gap-2 sm:grid-cols-12">
-                <label className="relative flex items-center sm:col-span-5">
-                  <span className="sr-only">Search events</span>
-                  <Search
-                    className="pointer-events-none absolute left-3 h-4 w-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    type="text"
-                    value={searchText}
-                    onChange={(e) => setSearchText(e.target.value)}
-                    placeholder="Search events..."
-                    className="border-0 pl-9"
-                  />
-                </label>
+              <div className="grid flex-1 items-center gap-8 md:grid-cols-[1.2fr_0.8fr]">
+                <div className="space-y-4">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/75 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                    Spotlight
+                  </div>
+                  <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
+                    {activeHero.name}
+                  </h1>
+                  <p className="text-sm font-semibold text-foreground/85 sm:text-base">
+                    {activeHero.category} <span className="mx-1.5 text-muted-foreground">|</span>{' '}
+                    {activeHero.venue}
+                  </p>
+                  <p className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                    {activeHero.description ??
+                      `Join us at ${activeHero.venue} on ${formatShortEventDate(activeHero.dateTime)}.`}
+                  </p>
 
-                <div className="sm:col-span-3">
-                  <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label="Filter from date"
-                        className="h-10 w-full justify-start gap-2 rounded-lg bg-background px-3 text-sm font-normal text-foreground hover:bg-accent"
-                      >
-                        <CalendarIcon
-                          className="h-4 w-4 shrink-0 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">
-                          {selectedDate ? format(selectedDate, 'MMM d, yyyy') : 'Select date'}
-                        </span>
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start">
-                      <Calendar
-                        mode="single"
-                        selected={selectedDate}
-                        onSelect={(date) => {
-                          setSelectedDate(date);
-                          setDatePickerOpen(false);
-                        }}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-
-                <div className="relative flex items-center sm:col-span-2">
-                  <Select
-                    value={selectedCategory || 'ALL'}
-                    onValueChange={(value) => setSelectedCategory(value === 'ALL' ? '' : value)}
-                  >
-                    <SelectTrigger
-                      aria-label="Event category"
-                      className="h-10 w-full border-0 bg-background"
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <Button
+                      size="lg"
+                      onClick={() => handleBookClick(activeHero)}
+                      className="rounded-full bg-zinc-900 px-7 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                     >
-                      <SelectValue placeholder="All" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ALL">All</SelectItem>
-                      {categories.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {cat}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <Button type="submit" className="sm:col-span-2">
-                  <span>Find</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </form>
-          </div>
-
-          {/* Right Column: Ticket-Stub Box-Office Card */}
-          <div className="lg:col-span-5">
-            <Card className="shadow-sm">
-              <CardHeader className="flex-row items-start justify-between space-y-0 gap-4">
-                <div className="space-y-1.5">
-                  <Badge>{featuredEvent ? featuredEvent.category : 'BOX OFFICE'}</Badge>
-                  <CardTitle className="text-2xl font-extrabold">
-                    {featuredEvent ? featuredEvent.name : 'No Upcoming Events Yet'}
-                  </CardTitle>
-                </div>
-                {featuredEvent && (
-                  <Badge variant="secondary" className="px-3 py-1 text-sm font-bold tabular-nums">
-                    {formatPrice(featuredEvent.ticketPrice)}
-                  </Badge>
-                )}
-              </CardHeader>
-
-              <CardContent>
-                {featuredEvent ? (
-                  <>
-                    <dl className="space-y-2 text-sm text-muted-foreground">
-                      <div className="flex justify-between gap-4">
-                        <dt>Venue</dt>
-                        <dd className="text-right font-medium text-foreground">
-                          {featuredEvent.venue}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt>Date</dt>
-                        <dd className="text-right text-foreground tabular-nums">
-                          {formatEventDate(featuredEvent.dateTime)}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt>Code</dt>
-                        <dd className="text-right font-mono text-xs text-foreground">
-                          {featuredEvent.eventCode}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <div className="my-5 border-t border-dashed border-border" />
-
-                    <div className="flex items-center justify-between gap-4">
-                      <span
-                        className={`text-sm font-semibold tabular-nums ${
-                          featuredEvent.seatsAvailable > 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-destructive'
-                        }`}
-                      >
-                        {featuredEvent.seatsAvailable > 0
-                          ? `${featuredEvent.seatsAvailable} of ${featuredEvent.totalSeats} seats left`
-                          : 'Sold out'}
-                      </span>
-
-                      <Button
-                        type="button"
-                        disabled={featuredEvent.seatsAvailable === 0}
-                        onClick={() => handleBookClick(featuredEvent)}
-                      >
-                        {featuredEvent.seatsAvailable === 0 ? 'Sold Out' : 'Book Tickets'}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                      Events published by organizers will appear here with live seat counts.
-                    </p>
-                    <Button asChild variant="outline">
-                      <Link to="/events">Open Full Schedule</Link>
+                      Book now
+                    </Button>
+                    <Button asChild variant="outline" size="lg" className="rounded-full px-6">
+                      <Link to={`/events/${activeHero.id}`}>View details</Link>
                     </Button>
                   </div>
-                )}
-              </CardContent>
-            </Card>
+                </div>
+
+                {/* Portrait Poster Card */}
+                <Link
+                  to={`/events/${activeHero.id}`}
+                  className="group mx-auto block w-56 sm:w-64"
+                >
+                  <div
+                    className={`relative flex aspect-[3/4] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br ${heroVisual.gradient} p-5 text-white shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:-translate-y-1`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-black/30 px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase backdrop-blur">
+                        {activeHero.category}
+                      </span>
+                      <span className="font-mono text-[11px] text-white/75">
+                        {activeHero.eventCode}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      <p className={`text-[11px] font-semibold tracking-widest uppercase ${heroVisual.accentText}`}>
+                        {heroVisual.eyebrow}
+                      </p>
+                      <h2 className="font-display text-2xl leading-tight font-bold">
+                        {activeHero.name}
+                      </h2>
+                      <p className="text-xs text-white/80">
+                        {formatShortEventDate(activeHero.dateTime)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs">
+                      <span className="font-semibold">
+                        {formatOnwardsPrice(activeHero.ticketPrice)}
+                      </span>
+                      <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px]">
+                        {activeHero.seatsAvailable} left
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              </div>
+
+              {spotlightEvents.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Next featured event"
+                  onClick={() => setHeroIndex((i) => (i + 1) % spotlightEvents.length)}
+                  className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/70 bg-background/80 text-foreground shadow-sm backdrop-blur hover:bg-background md:flex"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {spotlightEvents.length > 1 && (
+              <div className="mt-8 flex items-center justify-center gap-1.5">
+                {spotlightEvents.map((ev, idx) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    aria-label={`Show spotlight ${idx + 1}`}
+                    onClick={() => setHeroIndex(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === heroIndex % spotlightEvents.length
+                        ? 'w-6 bg-foreground'
+                        : 'w-1.5 bg-muted-foreground/35 hover:bg-muted-foreground/60'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* All Events + Horizontal Pill Filter Bar */}
+      <section className="mx-auto max-w-6xl space-y-6 px-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
+            All events
+          </h2>
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search events by name..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              className="rounded-full pl-9"
+            />
           </div>
         </div>
-      </section>
 
-      {/* Upcoming Events List */}
-      <section id="upcoming-events" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
-          <div>
-            <h2 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Upcoming Events
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Select an event to reserve seats at its listed ticket price.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={selectedCategory === '' ? 'default' : 'outline'}
-              onClick={() => handleCategoryFilter('')}
-            >
-              All
-            </Button>
-            {categories.map((cat) => (
-              <Button
-                key={cat}
-                type="button"
-                size="sm"
-                variant={selectedCategory === cat ? 'default' : 'outline'}
-                onClick={() => handleCategoryFilter(cat)}
-              >
-                {cat}
+        {/* Horizontal Filter Pills (Reference UI Image 2 & 3) */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="rounded-full gap-1.5">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                {selectedDate ? format(selectedDate, 'MMM d') : 'Filters'}
               </Button>
-            ))}
-          </div>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={selectedDate}
+                onSelect={(d) => {
+                  setSelectedDate(d);
+                  setFiltersOpen(false);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('')}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              selectedCategory === ''
+                ? 'border-foreground bg-foreground text-background'
+                : 'border-border bg-background text-foreground hover:bg-muted'
+            }`}
+          >
+            All
+          </button>
+
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory((prev) => (prev === cat ? '' : cat))}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                selectedCategory === cat
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-border bg-background text-foreground hover:bg-muted'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setUnderFifty((prev) => !prev)}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              underFifty
+                ? 'border-foreground bg-foreground text-background'
+                : 'border-border bg-background text-foreground hover:bg-muted'
+            }`}
+          >
+            Under $50
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              Clear all
+            </button>
+          )}
         </div>
 
         {isLoading && (
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((slot) => (
-              <Card key={slot} className="h-52 opacity-60" />
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-96 animate-pulse rounded-2xl bg-muted" />
             ))}
           </div>
         )}
 
         {error && (
-          <div
-            role="alert"
-            className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/40 bg-destructive/10 p-5 text-sm text-destructive"
-          >
-            <span>Unable to load events: {error.message}</span>
-            <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
-              Retry
-            </Button>
+          <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+            Failed to load events. Please refresh and try again.
           </div>
         )}
 
         {!isLoading && !error && events.length === 0 && (
-          <Card className="mt-8 p-10 text-center">
-            <p className="text-base font-medium text-foreground">No events match your filters.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Clear your search or choose another category to view all upcoming events.
-            </p>
-            <Button type="button" variant="outline" className="mt-4" onClick={handleResetFilters}>
-              Reset Filters
-            </Button>
-          </Card>
-        )}
-
-        {!isLoading && !error && events.length > 0 && (
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {events.map((event) => {
-              const isPast = new Date(event.dateTime) <= new Date();
-              const isSoldOut = event.seatsAvailable === 0;
-              const disabled = isPast || isSoldOut;
-
-              return (
-                <Card
-                  key={event.id}
-                  className="flex flex-col justify-between transition-colors hover:border-foreground/25"
-                >
-                  <CardHeader className="space-y-3 pb-4">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <Badge>{event.category}</Badge>
-                      <span className="font-mono text-muted-foreground">{event.eventCode}</span>
-                    </div>
-
-                    <CardTitle>{event.name}</CardTitle>
-
-                    {event.description && (
-                      <p className="line-clamp-2 text-sm text-muted-foreground">
-                        {event.description}
-                      </p>
-                    )}
-                  </CardHeader>
-
-                  <CardContent className="pb-4">
-                    <dl className="space-y-1.5 text-xs text-muted-foreground">
-                      <div className="flex justify-between gap-2">
-                        <dt>Venue</dt>
-                        <dd className="text-right font-medium text-foreground">{event.venue}</dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt>Date</dt>
-                        <dd className="text-right text-foreground tabular-nums">
-                          {formatEventDate(event.dateTime)}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt>Seats</dt>
-                        <dd
-                          className={`text-right font-semibold tabular-nums ${
-                            isSoldOut
-                              ? 'text-destructive'
-                              : 'text-emerald-600 dark:text-emerald-400'
-                          }`}
-                        >
-                          {event.seatsAvailable} / {event.totalSeats}
-                        </dd>
-                      </div>
-                    </dl>
-                  </CardContent>
-
-                  <CardFooter className="justify-between border-t border-border pt-4">
-                    <span className="font-display text-xl font-bold text-foreground tabular-nums">
-                      {formatPrice(event.ticketPrice)}
-                    </span>
-
-                    <Button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => handleBookClick(event)}
-                    >
-                      {isPast ? 'Ended' : isSoldOut ? 'Sold Out' : 'Book Tickets'}
-                    </Button>
-                  </CardFooter>
-                </Card>
-              );
-            })}
+          <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+            No events match your selected filters.{' '}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
         )}
+
+        {/* Poster Card Grid (Reference UI Image 3) */}
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {events.map((event) => {
+            const visual = getCategoryVisual(event.category);
+            const isPast = new Date(event.dateTime) <= new Date();
+            const soldOut = event.seatsAvailable <= 0;
+
+            return (
+              <article
+                key={event.id}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <Link
+                  to={`/events/${event.id}`}
+                  className={`relative flex aspect-[4/5] flex-col justify-between bg-gradient-to-br ${visual.gradient} p-4 text-white`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge className="border-0 bg-black/30 text-[10px] font-semibold text-white backdrop-blur">
+                      {event.category}
+                    </Badge>
+                    <span className="rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-medium backdrop-blur">
+                      {isPast ? 'Ended' : soldOut ? 'Sold out' : `${event.seatsAvailable} left`}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className={`text-[10px] font-semibold tracking-widest uppercase ${visual.accentText}`}>
+                      {visual.eyebrow}
+                    </p>
+                    <h3 className="font-display text-xl leading-snug font-bold line-clamp-2">
+                      {event.name}
+                    </h3>
+                  </div>
+                </Link>
+
+                <div className="flex flex-1 flex-col justify-between p-4">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                      {formatShortEventDate(event.dateTime)}
+                    </p>
+                    <Link
+                      to={`/events/${event.id}`}
+                      className="block font-semibold text-foreground line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                    >
+                      {event.name}
+                    </Link>
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground line-clamp-1">
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      {event.venue}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
+                    <span className="text-xs font-semibold text-foreground">
+                      {formatOnwardsPrice(event.ticketPrice)}
+                    </span>
+                    <Button
+                      size="sm"
+                      disabled={isPast || soldOut}
+                      onClick={() => handleBookClick(event)}
+                      className="h-8 rounded-full px-3.5 text-xs"
+                    >
+                      <Ticket className="mr-1 h-3 w-3" />
+                      {isPast ? 'Ended' : soldOut ? 'Sold out' : 'Book'}
+                    </Button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </section>
 
       {selectedEvent && (

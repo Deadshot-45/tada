@@ -1,0 +1,91 @@
+export interface CategoryVisual {
+  gradient: string;
+  ambient: string;
+  accentText: string;
+  eyebrow: string;
+  highlights: [string, string];
+}
+
+const CATEGORY_VISUALS: Record<string, CategoryVisual> = {
+  CONCERT: {
+    gradient: 'from-fuchsia-600 via-purple-700 to-slate-900',
+    ambient: 'from-fuchsia-500/25 via-purple-500/15 to-transparent',
+    accentText: 'text-fuchsia-200',
+    eyebrow: 'LIVE MUSIC & STAGE',
+    highlights: [
+      'Full-spectrum concert acoustics with curated headliner sets.',
+      'Instant digital ticket confirmation with guaranteed seat allocation.',
+    ],
+  },
+  TECH: {
+    gradient: 'from-cyan-600 via-blue-700 to-slate-950',
+    ambient: 'from-cyan-500/25 via-blue-500/15 to-transparent',
+    accentText: 'text-cyan-200',
+    eyebrow: 'ENGINEERING & SYSTEMS',
+    highlights: [
+      'Deep-dive technical sessions led by practicing systems engineers.',
+      'Networking lounges, Q&A panels, and hands-on architecture tracks.',
+    ],
+  },
+  SPORTS: {
+    gradient: 'from-emerald-600 via-teal-700 to-slate-950',
+    ambient: 'from-emerald-500/25 via-teal-500/15 to-transparent',
+    accentText: 'text-emerald-200',
+    eyebrow: 'STADIUM MATCHDAY',
+    highlights: [
+      'High-energy stadium atmosphere with unobstructed sightlines.',
+      'Mobile-ready entry and reserved seating blocks.',
+    ],
+  },
+  THEATRE: {
+    gradient: 'from-amber-600 via-rose-700 to-slate-950',
+    ambient: 'from-amber-500/25 via-rose-500/15 to-transparent',
+    accentText: 'text-amber-200',
+    eyebrow: 'STAGE & PERFORMANCE',
+    highlights: [
+      'Intimate auditorium staging with live acoustic accompaniment.',
+      'Curated evening performance in a landmark playhouse.',
+    ],
+  },
+  CONFERENCE: {
+    gradient: 'from-indigo-600 via-violet-700 to-slate-950',
+    ambient: 'from-indigo-500/25 via-violet-500/15 to-transparent',
+    accentText: 'text-indigo-200',
+    eyebrow: 'SUMMIT & DESIGN',
+    highlights: [
+      'Single-track keynotes focused on craft, product, and execution.',
+      'Interactive workshops and speaker meet-and-greet sessions.',
+    ],
+  },
+};
+
+const DEFAULT_VISUAL: CategoryVisual = {
+  gradient: 'from-slate-700 via-zinc-800 to-slate-950',
+  ambient: 'from-indigo-500/20 via-slate-500/10 to-transparent',
+  accentText: 'text-slate-200',
+  eyebrow: 'FEATURED EVENT',
+  highlights: [
+    'Curated live experience with real-time seat availability.',
+    'Instant booking confirmation and flexible pre-event cancellation.',
+  ],
+};
+
+export function getCategoryVisual(category: string): CategoryVisual {
+  return CATEGORY_VISUALS[category.toUpperCase()] ?? DEFAULT_VISUAL;
+}
+
+export function formatShortEventDate(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export function formatOnwardsPrice(price: string | number): string {
+  const num = Number(price);
+  if (Number.isNaN(num)) return '$0 onwards';
+  return Number.isInteger(num) ? `$${num} onwards` : `$${num.toFixed(2)} onwards`;
+}
