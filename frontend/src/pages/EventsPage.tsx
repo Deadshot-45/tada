@@ -143,7 +143,7 @@ export function EventsPage() {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {events.map((event) => {
           const visual = getCategoryVisual(event.category);
-          const imageUrl = getEventImageUrl(event.category);
+          const imageUrl = event.imageUrl || getEventImageUrl(event.category);
           const isPast = new Date(event.dateTime) <= new Date();
           const soldOut = event.seatsAvailable <= 0;
 

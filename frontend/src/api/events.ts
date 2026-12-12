@@ -7,6 +7,7 @@ export interface CreateEventPayload {
   description?: string;
   venue: string;
   category: string;
+  imageUrl?: string;
   dateTime: string;
   ticketPrice: number;
   totalSeats: number;
