@@ -5,6 +5,7 @@ export const bookTicketsSchema = z.object({
     .number({ invalid_type_error: 'Tickets must be a positive integer' })
     .int('Tickets must be an integer')
     .positive('Tickets must be at least 1'),
+  tierName: z.string().trim().min(1).max(60).optional(),
 });
 
 export const addSeatsSchema = z.object({

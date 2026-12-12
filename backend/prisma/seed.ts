@@ -2,6 +2,18 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/lib/prisma.js';
 
+interface SeedSeatTier {
+  name: string;
+  seats: number;
+  price: number;
+}
+
+interface SeedShowtime {
+  id: string;
+  time: string;
+  format: string;
+}
+
 interface SeedEvent {
   eventCode: string;
   name: string;
@@ -13,6 +25,8 @@ interface SeedEvent {
   ticketPrice: number;
   totalSeats: number;
   seatsAvailable: number;
+  seatTiers?: SeedSeatTier[];
+  showtimes?: SeedShowtime[];
 }
 
 const SAMPLE_EVENTS: SeedEvent[] = [
@@ -63,6 +77,11 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 60,
     totalSeats: 180,
     seatsAvailable: 54,
+    seatTiers: [
+      { name: 'Balcony', seats: 60, price: 60 },
+      { name: 'Royal', seats: 80, price: 85 },
+      { name: 'Box', seats: 40, price: 110 },
+    ],
   },
   {
     eventCode: 'CONF-2027-05',
@@ -99,6 +118,17 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 22,
     totalSeats: 180,
     seatsAvailable: 42,
+    seatTiers: [
+      { name: 'Standard', seats: 120, price: 22 },
+      { name: 'Royal', seats: 40, price: 30 },
+      { name: 'Recliner', seats: 20, price: 42 },
+    ],
+    showtimes: [
+      { id: '10am', time: '10:00 AM', format: '2D' },
+      { id: '2pm', time: '02:00 PM', format: 'IMAX' },
+      { id: '6pm', time: '06:30 PM', format: 'IMAX' },
+      { id: '10pm', time: '10:00 PM', format: '2D' },
+    ],
   },
   {
     eventCode: 'MOV-2027-08',
@@ -111,6 +141,17 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 18,
     totalSeats: 220,
     seatsAvailable: 64,
+    seatTiers: [
+      { name: 'Royal', seats: 10, price: 18 },
+      { name: 'Executive', seats: 160, price: 24 },
+      { name: 'Recliner', seats: 50, price: 35 },
+    ],
+    showtimes: [
+      { id: '9am', time: '09:30 AM', format: '3D' },
+      { id: '1pm', time: '01:15 PM', format: '3D' },
+      { id: '5pm', time: '05:00 PM', format: '3D' },
+      { id: '9pm', time: '09:15 PM', format: '3D' },
+    ],
   },
   {
     eventCode: 'MOV-2027-09',
@@ -123,6 +164,16 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 20,
     totalSeats: 200,
     seatsAvailable: 55,
+    seatTiers: [
+      { name: 'Classic', seats: 110, price: 20 },
+      { name: 'Royal', seats: 60, price: 28 },
+      { name: 'Recliner', seats: 30, price: 40 },
+    ],
+    showtimes: [
+      { id: '11am', time: '11:00 AM', format: '2D' },
+      { id: '3pm', time: '03:30 PM', format: '3D' },
+      { id: '7pm', time: '07:45 PM', format: 'IMAX' },
+    ],
   },
 ];
 
@@ -189,6 +240,8 @@ async function main(): Promise<void> {
         ticketPrice: eventFields.ticketPrice,
         totalSeats: eventFields.totalSeats,
         seatsAvailable: eventFields.seatsAvailable,
+        ...(eventFields.seatTiers ? { seatTiers: eventFields.seatTiers as unknown as object } : {}),
+        ...(eventFields.showtimes ? { showtimes: eventFields.showtimes as unknown as object } : {}),
         images: {
           deleteMany: {},
           ...(imageUrl ? { create: [{ url: imageUrl, isCover: true }] } : {}),
@@ -196,6 +249,8 @@ async function main(): Promise<void> {
       },
       create: {
         ...eventFields,
+        ...(eventFields.seatTiers ? { seatTiers: eventFields.seatTiers as unknown as object } : {}),
+        ...(eventFields.showtimes ? { showtimes: eventFields.showtimes as unknown as object } : {}),
         ...(imageUrl ? { images: { create: [{ url: imageUrl, isCover: true }] } } : {}),
       },
     });

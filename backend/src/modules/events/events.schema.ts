@@ -1,28 +1,39 @@
 import { z } from 'zod';
 
-const optionalImageUrl = z
-  .string()
-  .trim()
-  .max(2_000_000, 'Image payload is too large')
-  .transform((val) => (val === '' ? undefined : val))
-  .optional();
-
-const imageItemSchema = z.object({
-  url: z.string().trim().min(1, 'Image URL is required').max(2_000_000),
+export const eventImageInputSchema = z.object({
+  url: z.string().trim().min(1).max(2_000_000),
   isCover: z.boolean().optional(),
 });
 
+export const showtimeSlotSchema = z.object({
+  id: z.string().trim().min(1).max(30),
+  time: z.string().trim().min(1).max(30),
+  format: z.string().trim().min(1).max(20),
+});
+
+export type ShowtimeSlotInput = z.infer<typeof showtimeSlotSchema>;
+
+export const seatTierSchema = z.object({
+  name: z.string().trim().min(1, 'Tier name is required').max(60),
+  seats: z.coerce.number().int('Tier seats must be an integer').positive('Tier seats must be positive'),
+  price: z.coerce.number().nonnegative('Tier price must be non-negative'),
+});
+
+export type SeatTierInput = z.infer<typeof seatTierSchema>;
+
 export const createEventSchema = z.object({
-  eventCode: z.string().trim().min(1, 'Event code is required').max(50),
+  eventCode: z.string().trim().min(1).max(50).optional(),
   name: z.string().trim().min(1, 'Name is required').max(150),
   description: z.string().trim().max(1000).optional(),
   venue: z.string().trim().min(1, 'Venue is required').max(150),
   category: z.string().trim().min(1, 'Category is required').max(60),
-  imageUrl: optionalImageUrl,
-  images: z.array(imageItemSchema).optional(),
+  imageUrl: z.string().trim().max(2_000_000).optional(),
+  images: z.array(eventImageInputSchema).optional(),
   dateTime: z.coerce.date(),
   ticketPrice: z.coerce.number().nonnegative('Ticket price must be non-negative'),
   totalSeats: z.coerce.number().int('Total seats must be an integer').positive('Total seats must be positive'),
+  seatTiers: z.array(seatTierSchema).min(1).optional(),
+  showtimes: z.array(showtimeSlotSchema).min(1).optional(),
 });
 
 export const updateEventSchema = z
@@ -32,10 +43,12 @@ export const updateEventSchema = z
     description: z.string().trim().max(1000).optional(),
     venue: z.string().trim().min(1).max(150).optional(),
     category: z.string().trim().min(1).max(60).optional(),
-    imageUrl: optionalImageUrl,
-    images: z.array(imageItemSchema).optional(),
+    imageUrl: z.string().trim().max(2_000_000).optional(),
+    images: z.array(eventImageInputSchema).optional(),
     dateTime: z.coerce.date().optional(),
     ticketPrice: z.coerce.number().nonnegative().optional(),
+    seatTiers: z.array(seatTierSchema).min(1).optional(),
+    showtimes: z.array(showtimeSlotSchema).min(1).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field is required to update',

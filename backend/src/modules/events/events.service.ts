@@ -1,7 +1,37 @@
+import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
-import type { CreateEventInput, SearchEventsInput, UpdateEventInput } from './events.schema.js';
+import type {
+  CreateEventInput,
+  SearchEventsInput,
+  SeatTierInput,
+  UpdateEventInput,
+} from './events.schema.js';
+
+export function generateEventCode(category: string, dateTime: Date): string {
+  const prefix =
+    category
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 4)
+      .toUpperCase() || 'EVT';
+  const year = dateTime.getUTCFullYear();
+  const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `${prefix}-${year}-${suffix}`;
+}
+
+function resolveSeatSummary(
+  totalSeats: number,
+  ticketPrice: number,
+  seatTiers?: SeatTierInput[],
+): { totalSeats: number; ticketPrice: number } {
+  if (!seatTiers || seatTiers.length === 0) {
+    return { totalSeats, ticketPrice };
+  }
+  const computedSeats = seatTiers.reduce((sum, tier) => sum + tier.seats, 0);
+  const minPrice = Math.min(...seatTiers.map((tier) => tier.price));
+  return { totalSeats: computedSeats, ticketPrice: minPrice };
+}
 
 const eventInclude = {
   images: {
@@ -54,19 +84,23 @@ function mapPrismaEventError(err: unknown): never {
 
 export async function createEvent(input: CreateEventInput): Promise<EventResponse> {
   const imagesToCreate = normalizeInputImages(input.imageUrl, input.images);
+  const eventCode = input.eventCode?.trim() || generateEventCode(input.category, input.dateTime);
+  const summary = resolveSeatSummary(input.totalSeats, input.ticketPrice, input.seatTiers);
 
   try {
     const created = await prisma.event.create({
       data: {
-        eventCode: input.eventCode,
+        eventCode,
         name: input.name,
         description: input.description ?? null,
         venue: input.venue,
         category: input.category,
         dateTime: input.dateTime,
-        ticketPrice: input.ticketPrice,
-        totalSeats: input.totalSeats,
-        seatsAvailable: input.totalSeats,
+        ticketPrice: summary.ticketPrice,
+        totalSeats: summary.totalSeats,
+        seatsAvailable: summary.totalSeats,
+        ...(input.seatTiers ? { seatTiers: input.seatTiers } : {}),
+        ...(input.showtimes ? { showtimes: input.showtimes } : {}),
         ...(imagesToCreate.length > 0
           ? { images: { create: imagesToCreate } }
           : {}),

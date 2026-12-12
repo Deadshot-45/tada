@@ -2,11 +2,18 @@ import { Prisma, type Booking, type BookingStatus, type Event } from '@prisma/cl
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 
+interface SeatTierRow {
+  name: string;
+  seats: number;
+  price: number;
+}
+
 interface LockedEventRow {
   id: string;
   dateTime: Date;
   ticketPrice: Prisma.Decimal;
   seatsAvailable: number;
+  seatTiers: SeatTierRow[] | null;
 }
 
 interface LockedBookingRow {
@@ -21,10 +28,11 @@ export async function bookTickets(
   userId: string,
   eventId: string,
   tickets: number,
+  tierName?: string,
 ): Promise<Booking> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<LockedEventRow[]>`
-      SELECT id, "dateTime", "ticketPrice", "seatsAvailable"
+      SELECT id, "dateTime", "ticketPrice", "seatsAvailable", "seatTiers"
       FROM "Event"
       WHERE id = ${eventId}
       FOR UPDATE
@@ -43,12 +51,26 @@ export async function bookTickets(
       throw new AppError(400, 'Not enough seats available');
     }
 
+    let unitPrice = new Prisma.Decimal(event.ticketPrice);
+    if (tierName && Array.isArray(event.seatTiers) && event.seatTiers.length > 0) {
+      const matched = event.seatTiers.find(
+        (t) => t.name.toLowerCase() === tierName.trim().toLowerCase(),
+      );
+      if (!matched) {
+        throw new AppError(400, 'Invalid seat tier selected');
+      }
+      if (tickets > matched.seats) {
+        throw new AppError(400, 'Not enough seats in selected tier');
+      }
+      unitPrice = new Prisma.Decimal(matched.price);
+    }
+
     await tx.event.update({
       where: { id: eventId },
       data: { seatsAvailable: { decrement: tickets } },
     });
 
-    const totalPrice = new Prisma.Decimal(event.ticketPrice).mul(tickets);
+    const totalPrice = unitPrice.mul(tickets);
 
     return tx.booking.create({
       data: {

@@ -103,8 +103,8 @@ eventsRouter.post(
   async (req, res, next) => {
     try {
       const eventId = String(req.params.id);
-      const { tickets } = req.body as BookTicketsInput;
-      const booking = await bookTickets(req.user!.id, eventId, tickets);
+      const { tickets, tierName } = req.body as BookTicketsInput;
+      const booking = await bookTickets(req.user!.id, eventId, tickets, tierName);
       res.status(201).json({ booking });
     } catch (err) {
       next(err);
