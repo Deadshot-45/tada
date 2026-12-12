@@ -28,6 +28,11 @@ export async function fetchEvents(filters: EventSearchFilters = {}): Promise<Eve
   return data.events;
 }
 
+export async function fetchEventById(id: string): Promise<EventItem> {
+  const data = await apiFetch<{ event: EventItem }>(`/events/${id}`);
+  return data.event;
+}
+
 export async function bookTicketsApi(eventId: string, tickets: number): Promise<BookingItem> {
   const data = await apiFetch<{ booking: BookingItem }>(`/events/${eventId}/book`, {
     method: 'POST',

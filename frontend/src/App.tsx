@@ -3,6 +3,7 @@ import { Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AdminEventsPage } from './pages/AdminEventsPage';
+import { EventDetailPage } from './pages/EventDetailPage';
 import { EventsPage } from './pages/EventsPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
@@ -35,6 +36,14 @@ function AppRoutes() {
         element={
           <InnerLayout>
             <EventsPage />
+          </InnerLayout>
+        }
+      />
+      <Route
+        path="/events/:id"
+        element={
+          <InnerLayout>
+            <EventDetailPage />
           </InnerLayout>
         }
       />
