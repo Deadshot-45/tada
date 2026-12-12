@@ -19,6 +19,18 @@ export interface EventImage {
   isCover: boolean;
 }
 
+export interface SeatTier {
+  name: string;
+  seats: number;
+  price: number;
+}
+
+export interface EventShowtime {
+  id: string;
+  time: string;
+  format: string;
+}
+
 export interface EventItem {
   id: string;
   eventCode: string;
@@ -32,6 +44,8 @@ export interface EventItem {
   ticketPrice: string | number;
   totalSeats: number;
   seatsAvailable: number;
+  seatTiers?: SeatTier[] | null;
+  showtimes?: EventShowtime[] | null;
 }
 
 export interface BookingItem {

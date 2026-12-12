@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, Clock } from 'lucide-react';
 import { DayPicker, getDefaultClassNames, type DayButton } from 'react-day-picker';
 import { cn } from '../../lib/utils';
 import { Button, buttonVariants } from './button';
+import { Input } from './input';
 
 function Calendar({
   className,
@@ -12,14 +13,21 @@ function Calendar({
   buttonVariant = 'ghost',
   formatters,
   components,
+  showTime = false,
+  timeValue = '19:00',
+  onTimeChange,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>['variant'];
+  showTime?: boolean;
+  timeValue?: string;
+  onTimeChange?: (time: string) => void;
 }) {
   const defaultClassNames = getDefaultClassNames();
 
   return (
-    <DayPicker
+    <div className="w-fit">
+      <DayPicker
       showOutsideDays={showOutsideDays}
       className={cn(
         'group/calendar bg-popover p-3 text-popover-foreground [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent',
@@ -131,6 +139,21 @@ function Calendar({
       }}
       {...props}
     />
+      {showTime && (
+        <div className="flex items-center justify-between gap-3 border-t border-border bg-popover px-3 py-2.5">
+          <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Time</span>
+          </label>
+          <Input
+            type="time"
+            value={timeValue}
+            onChange={(e) => onTimeChange?.(e.target.value)}
+            className="h-8 w-32 text-xs tabular-nums"
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

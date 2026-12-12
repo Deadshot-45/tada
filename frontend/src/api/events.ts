@@ -1,16 +1,30 @@
 import { apiFetch } from './client';
-import type { BookingItem, EventItem, EventSearchFilters } from '../types/api';
+import type {
+  BookingItem,
+  EventItem,
+  EventSearchFilters,
+  EventShowtime,
+  SeatTier,
+} from '../types/api';
+
+export interface EventImageInput {
+  url: string;
+  isCover?: boolean;
+}
 
 export interface CreateEventPayload {
-  eventCode: string;
+  eventCode?: string;
   name: string;
   description?: string;
   venue: string;
   category: string;
   imageUrl?: string;
+  images?: EventImageInput[];
   dateTime: string;
   ticketPrice: number;
   totalSeats: number;
+  seatTiers?: SeatTier[];
+  showtimes?: EventShowtime[];
 }
 
 export type UpdateEventPayload = Partial<Omit<CreateEventPayload, 'totalSeats'>>;
@@ -34,10 +48,14 @@ export async function fetchEventById(id: string): Promise<EventItem> {
   return data.event;
 }
 
-export async function bookTicketsApi(eventId: string, tickets: number): Promise<BookingItem> {
+export async function bookTicketsApi(
+  eventId: string,
+  tickets: number,
+  tierName?: string,
+): Promise<BookingItem> {
   const data = await apiFetch<{ booking: BookingItem }>(`/events/${eventId}/book`, {
     method: 'POST',
-    body: JSON.stringify({ tickets }),
+    body: JSON.stringify(tierName ? { tickets, tierName } : { tickets }),
   });
   return data.booking;
 }

@@ -1,123 +1,237 @@
-import { useMemo } from 'react';
-import { X } from 'lucide-react';
+import { useMemo } from "react";
+import { X } from "lucide-react";
+import type { SeatTier } from "../types/api";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 
 interface TheaterSeatMapProps {
   totalSeats: number;
   seatsAvailable: number;
   ticketPrice: number;
+  seatTiers?: SeatTier[] | null;
   selectedSeats: string[];
-  onToggleSeat: (seatId: string) => void;
+  selectedTierName: string | null;
+  maxTickets?: number;
+  onToggleSeat: (seatId: string, tierName: string | null) => void;
+  isOpen?: boolean;
+  onClose?: () => void;
+  eventName?: string;
+  eventDate?: number | string;
+  eventTime?: string;
+  eventVenue?: string;
 }
 
 interface SeatRowConfig {
   row: string;
-  section: 'BOX' | 'ROYAL';
+  tierName: string;
+  price: number;
   leftSeats: number[];
   rightSeats: number[];
-  bestRange?: [number, number];
+  isBestRow?: boolean;
 }
 
-const SEAT_ROWS: SeatRowConfig[] = [
-  { row: 'BA', section: 'BOX', leftSeats: [10, 9, 8, 7], rightSeats: [6, 5, 4, 3, 2, 1] },
-  { row: 'A', section: 'ROYAL', leftSeats: [20, 19, 18, 17, 16], rightSeats: [15, 14, 13, 12, 11, 10, 9, 8], bestRange: [11, 17] },
-  { row: 'B', section: 'ROYAL', leftSeats: [20, 19, 18, 17, 16], rightSeats: [15, 14, 13, 12, 11, 10, 9, 8], bestRange: [11, 17] },
-  { row: 'C', section: 'ROYAL', leftSeats: [20, 19, 18, 17, 16], rightSeats: [15, 14, 13, 12, 11, 10, 9, 8], bestRange: [11, 17] },
-  { row: 'D', section: 'ROYAL', leftSeats: [18, 17, 16, 15], rightSeats: [14, 13, 12, 11, 10, 9, 8, 7], bestRange: [10, 15] },
-  { row: 'E', section: 'ROYAL', leftSeats: [18, 17, 16, 15], rightSeats: [14, 13, 12, 11, 10, 9, 8, 7], bestRange: [10, 15] },
+const DEFAULT_ROWS: SeatRowConfig[] = [
+  {
+    row: "BA",
+    tierName: "BOX",
+    price: 0,
+    leftSeats: [10, 9, 8, 7],
+    rightSeats: [6, 5, 4, 3, 2, 1],
+  },
+  {
+    row: "A",
+    tierName: "ROYAL",
+    price: 0,
+    leftSeats: [14, 13, 12, 11],
+    rightSeats: [10, 9, 8, 7, 6, 5],
+    isBestRow: true,
+  },
+  {
+    row: "B",
+    tierName: "ROYAL",
+    price: 0,
+    leftSeats: [14, 13, 12, 11],
+    rightSeats: [10, 9, 8, 7, 6, 5],
+    isBestRow: true,
+  },
+  {
+    row: "C",
+    tierName: "ROYAL",
+    price: 0,
+    leftSeats: [14, 13, 12, 11],
+    rightSeats: [10, 9, 8, 7, 6, 5],
+  },
 ];
+
+function buildRowsFromTiers(tiers: SeatTier[]): SeatRowConfig[] {
+  const rows: SeatRowConfig[] = [];
+  const rowLabels = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let rowCursor = 0;
+
+  for (const tier of tiers) {
+    let remaining = tier.seats;
+    let seatNumber = 1;
+    const prefix = tier.name.slice(0, 2).toUpperCase();
+
+    while (remaining > 0) {
+      const count = Math.min(10, remaining);
+      const mid = Math.ceil(count / 2);
+      const nums = Array.from({ length: count }, (_, i) => seatNumber + i);
+      const label =
+        rowCursor < rowLabels.length
+          ? `${prefix}-${rowLabels[rowCursor]}`
+          : `${prefix}${rowCursor}`;
+
+      rows.push({
+        row: label,
+        tierName: tier.name,
+        price: tier.price,
+        leftSeats: nums.slice(0, mid),
+        rightSeats: nums.slice(mid),
+        isBestRow:
+          tier.name.toLowerCase().includes("royal") ||
+          tier.name.toLowerCase().includes("recliner"),
+      });
+
+      remaining -= count;
+      seatNumber += count;
+      rowCursor += 1;
+    }
+  }
+
+  return rows;
+}
 
 export function TheaterSeatMap({
   totalSeats,
   seatsAvailable,
   ticketPrice,
+  seatTiers,
   selectedSeats,
+  selectedTierName,
+  maxTickets,
   onToggleSeat,
+  isOpen,
+  onClose,
+  eventName,
+  eventTime,
+  eventVenue,
 }: TheaterSeatMapProps) {
+  const rows = useMemo<SeatRowConfig[]>(() => {
+    if (seatTiers && seatTiers.length > 0) {
+      return buildRowsFromTiers(seatTiers);
+    }
+    return DEFAULT_ROWS.map((r) => ({ ...r, price: ticketPrice }));
+  }, [seatTiers, ticketPrice]);
+
   const occupiedSet = useMemo(() => {
     const allIds: string[] = [];
-    for (const r of SEAT_ROWS) {
+    for (const r of rows) {
       for (const n of [...r.leftSeats, ...r.rightSeats]) {
-        allIds.push(`${r.row}${n}`);
+        allIds.push(`${r.row}-${n}`);
       }
     }
     const bookedRatio =
-      totalSeats > 0 ? Math.max(0, Math.min(1, (totalSeats - seatsAvailable) / totalSeats)) : 0;
+      totalSeats > 0
+        ? Math.max(0, Math.min(1, (totalSeats - seatsAvailable) / totalSeats))
+        : 0;
     const occupiedTarget = Math.min(
       Math.max(0, allIds.length - seatsAvailable),
       Math.round(allIds.length * bookedRatio),
     );
     const occupied = new Set<string>();
-    // Deterministically mark middle-right seats as occupied so availability stays realistic
     let step = 0;
     while (occupied.size < occupiedTarget && step < allIds.length * 2) {
-      const idx = (step * 7 + 5) % allIds.length;
+      const idx = (step * 7 + 3) % allIds.length;
       occupied.add(allIds[idx]);
       step += 1;
     }
     return occupied;
-  }, [totalSeats, seatsAvailable]);
+  }, [rows, totalSeats, seatsAvailable]);
 
-  const boxRows = SEAT_ROWS.filter((r) => r.section === 'BOX');
-  const royalRows = SEAT_ROWS.filter((r) => r.section === 'ROYAL');
+  const sections = useMemo(() => {
+    const grouped = new Map<string, { price: number; rows: SeatRowConfig[] }>();
+    for (const r of rows) {
+      const existing = grouped.get(r.tierName);
+      if (existing) {
+        existing.rows.push(r);
+      } else {
+        grouped.set(r.tierName, { price: r.price, rows: [r] });
+      }
+    }
+    return Array.from(grouped.entries());
+  }, [rows]);
 
-  const renderSeatButton = (row: SeatRowConfig, num: number) => {
-    const seatId = `${row.row}${num}`;
+  const seatLimit =
+    maxTickets !== undefined
+      ? Math.min(maxTickets, seatsAvailable)
+      : seatsAvailable;
+
+  function renderSeatButton(r: SeatRowConfig, num: number) {
+    const seatId = `${r.row}-${num}`;
     const isOccupied = occupiedSet.has(seatId);
     const isSelected = selectedSeats.includes(seatId);
-    const isBest =
-      row.bestRange !== undefined && num >= row.bestRange[0] && num <= row.bestRange[1];
-    const maxReached = !isSelected && selectedSeats.length >= seatsAvailable;
+    const maxReached = !isSelected && selectedSeats.length >= seatLimit;
+    const tierLocked =
+      selectedTierName !== null &&
+      selectedTierName !== r.tierName &&
+      selectedSeats.length > 0;
 
     return (
       <button
         key={seatId}
         type="button"
-        disabled={isOccupied || maxReached}
-        onClick={() => onToggleSeat(seatId)}
-        aria-label={`Seat ${seatId}${isOccupied ? ' occupied' : isSelected ? ' selected' : ''}`}
+        disabled={isOccupied || maxReached || tierLocked}
+        onClick={() => onToggleSeat(seatId, r.tierName)}
+        aria-label={`Seat ${seatId} (${r.tierName})${isOccupied ? " occupied" : isSelected ? " selected" : ""}`}
         className={`flex h-7 w-7 items-center justify-center rounded-md border text-[11px] font-medium tabular-nums transition-colors ${
           isOccupied
-            ? 'cursor-not-allowed border-border/50 bg-muted/40 text-muted-foreground/50'
+            ? "cursor-not-allowed border-border/50 bg-muted/40 text-muted-foreground/50"
             : isSelected
-              ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
-              : isBest
-                ? 'border-sky-400/60 bg-sky-500/15 text-foreground hover:border-indigo-500'
-                : 'border-border bg-background text-foreground hover:border-indigo-500'
-        } disabled:opacity-50`}
+              ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+              : r.isBestRow
+                ? "border-sky-400/60 bg-sky-500/15 text-foreground hover:border-indigo-500"
+                : "border-border bg-background text-foreground hover:border-indigo-500"
+        } disabled:opacity-40`}
       >
         {isOccupied ? <X className="h-3 w-3" /> : num}
       </button>
     );
-  };
+  }
 
-  const renderSection = (title: string, rows: SeatRowConfig[]) => (
-    <div className="space-y-3">
-      <p className="text-center text-xs font-bold tracking-wider text-foreground uppercase">
-        {title} : ${ticketPrice.toFixed(2)}
-      </p>
-      <div className="space-y-2 overflow-x-auto pb-1">
-        {rows.map((r) => (
-          <div key={r.row} className="flex min-w-max items-center justify-center gap-6">
-            <span className="w-6 text-right text-xs font-semibold text-muted-foreground">
-              {r.row}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {r.leftSeats.map((n) => renderSeatButton(r, n))}
-            </div>
-            <div className="w-6" aria-hidden="true" />
-            <div className="flex items-center gap-1.5">
-              {r.rightSeats.map((n) => renderSeatButton(r, n))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
-  return (
+  const content = (
     <div className="space-y-6 rounded-xl border border-border bg-muted/20 p-4 sm:p-6">
-      {renderSection('BOX', boxRows)}
-      {renderSection('ROYAL', royalRows)}
+      {sections.map(([tierName, group]) => (
+        <div key={tierName} className="space-y-3">
+          <p className="text-center text-xs font-bold tracking-wider text-foreground uppercase tabular-nums">
+            {tierName} : ${group.price.toFixed(2)}
+          </p>
+          <div className="space-y-2 overflow-x-auto pb-1">
+            {group.rows.map((r) => (
+              <div
+                key={r.row}
+                className="flex min-w-max items-center justify-center gap-5"
+              >
+                <span className="w-10 text-right text-[11px] font-semibold text-muted-foreground">
+                  {r.row}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {r.leftSeats.map((n) => renderSeatButton(r, n))}
+                </div>
+                <div className="w-5" aria-hidden="true" />
+                <div className="flex items-center gap-1.5">
+                  {r.rightSeats.map((n) => renderSeatButton(r, n))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
 
       <div className="space-y-3 pt-2">
         <div className="mx-auto max-w-md border-t-2 border-indigo-500/50 pt-1.5 text-center">
@@ -149,4 +263,24 @@ export function TheaterSeatMap({
       </div>
     </div>
   );
+
+  if (isOpen !== undefined) {
+    return (
+      <Dialog open={isOpen} onOpenChange={(open) => !open && onClose?.()}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{eventName ?? "Select Seats"}</DialogTitle>
+            {(eventVenue || eventTime) && (
+              <DialogDescription>
+                {[eventVenue, eventTime].filter(Boolean).join(" · ")}
+              </DialogDescription>
+            )}
+          </DialogHeader>
+          {content}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return content;
 }

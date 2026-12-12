@@ -1,91 +1,95 @@
-import { useMemo, useRef, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ImagePlus, Trash2, Upload } from 'lucide-react';
-import { z } from 'zod';
-import { ApiError } from '../api/client';
+import { useEffect, useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { Calendar as CalendarIcon } from "lucide-react";
+import { z } from "zod";
+import { ApiError } from "../api/client";
 import {
   addSeatsApi,
   createEventApi,
   deleteEventApi,
   fetchEvents,
   type CreateEventPayload,
-} from '../api/events';
-import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
-import { Input } from '../components/ui/input';
+  type EventImageInput,
+} from "../api/events";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Calendar } from "../components/ui/calendar";
+import { Card } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "../components/ui/popover";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../components/ui/select';
-import { getEventImageUrl } from '../lib/eventVisuals';
+} from "../components/ui/select";
+import { EventImagesBuilder } from "../components/admin/EventImagesBuilder";
+import { SeatTierBuilder } from "../components/admin/SeatTierBuilder";
+import { ShowtimesBuilder } from "../components/admin/ShowtimesBuilder";
+import { getEventImageUrl, isMovieEvent } from "../lib/eventVisuals";
+import type { EventShowtime, SeatTier } from "../types/api";
 
-const FALLBACK_CATEGORIES = ['MOVIE', 'CONCERT', 'TECH', 'SPORTS', 'THEATRE', 'CONFERENCE'];
+const DEFAULT_SEAT_TIERS: SeatTier[] = [
+  { name: "Royal", seats: 10, price: 18 },
+  { name: "Recliner", seats: 50, price: 35 },
+];
+
+const DEFAULT_SHOWTIMES: EventShowtime[] = [
+  { id: "10am", time: "10:00 AM", format: "2D" },
+  { id: "2pm", time: "02:00 PM", format: "3D" },
+  { id: "6pm", time: "06:30 PM", format: "3D" },
+];
+
+const FALLBACK_CATEGORIES = [
+  "MOVIE",
+  "CONCERT",
+  "TECH",
+  "SPORTS",
+  "THEATRE",
+  "CONFERENCE",
+];
 
 const createEventFormSchema = z.object({
-  eventCode: z.string().trim().min(1, 'Event code is required'),
-  name: z.string().trim().min(1, 'Name is required'),
-  venue: z.string().trim().min(1, 'Venue is required'),
-  category: z.string().trim().min(1, 'Category is required'),
-  imageUrl: z.string().trim().optional(),
-  dateTime: z.string().min(1, 'Date & time is required'),
-  ticketPrice: z.coerce.number().nonnegative('Must be >= 0'),
-  totalSeats: z.coerce.number().int().positive('Must be at least 1'),
+  eventCode: z.string().trim().optional(),
+  name: z.string().trim().min(1, "Name is required"),
+  venue: z.string().trim().min(1, "Venue is required"),
+  category: z.string().trim().min(1, "Category is required"),
+  dateTime: z.string().min(1, "Date & time is required"),
+  ticketPrice: z.coerce.number().nonnegative("Must be >= 0"),
+  totalSeats: z.coerce.number().int().positive("Must be at least 1"),
   description: z.string().optional(),
 });
 
 type CreateEventFormValues = z.infer<typeof createEventFormSchema>;
 
-async function compressImageFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
-        const maxWidth = 900;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const width = Math.round(img.width * scale);
-        const height = Math.round(img.height * scale);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export function AdminEventsPage() {
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [seatsToAdd, setSeatsToAdd] = useState<Record<string, number>>({});
+  const [useSeatTiers, setUseSeatTiers] = useState(false);
+  const [seatTiers, setSeatTiers] = useState<SeatTier[]>(DEFAULT_SEAT_TIERS);
+  const [showtimes, setShowtimes] =
+    useState<EventShowtime[]>(DEFAULT_SHOWTIMES);
+  const [eventImages, setEventImages] = useState<EventImageInput[]>([]);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
 
   const { data: events = [], isLoading } = useQuery({
-    queryKey: ['events'],
+    queryKey: ["events"],
     queryFn: () => fetchEvents(),
   });
 
   const existingCategories = useMemo(() => {
-    const fromDb = Array.from(new Set(events.map((ev) => ev.category.trim().toUpperCase()))).filter(
-      Boolean,
-    );
+    const fromDb = Array.from(
+      new Set(events.map((ev) => ev.category.trim().toUpperCase())),
+    ).filter(Boolean);
     return fromDb.length > 0 ? fromDb : FALLBACK_CATEGORIES;
   }, [events]);
 
@@ -100,88 +104,109 @@ export function AdminEventsPage() {
   } = useForm<CreateEventFormValues>({
     resolver: zodResolver(createEventFormSchema),
     defaultValues: {
-      eventCode: '',
-      name: '',
-      venue: '',
-      category: '',
-      imageUrl: '',
-      dateTime: '',
-      description: '',
+      eventCode: "",
+      name: "",
+      venue: "",
+      category: "",
+      dateTime: "",
+      description: "",
     },
   });
 
-  const currentImageUrl = watch('imageUrl');
+  const selectedCategory = watch("category");
+
+  useEffect(() => {
+    setUseSeatTiers(isMovieEvent(selectedCategory ?? ""));
+  }, [selectedCategory]);
+
+  useEffect(() => {
+    if (!useSeatTiers || seatTiers.length === 0) return;
+    const total = seatTiers.reduce(
+      (sum, tier) => sum + Math.max(0, tier.seats),
+      0,
+    );
+    const minPrice = Math.min(
+      ...seatTiers.map((tier) => Math.max(0, tier.price)),
+    );
+    setValue("totalSeats", total > 0 ? total : 1);
+    setValue("ticketPrice", Number.isFinite(minPrice) ? minPrice : 0);
+  }, [useSeatTiers, seatTiers, setValue]);
 
   const createMutation = useMutation({
     mutationFn: (payload: CreateEventPayload) => createEventApi(payload),
     onSuccess: async () => {
       reset();
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-      await queryClient.invalidateQueries({ queryKey: ['events'] });
+      setEventImages([]);
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteEventApi(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['events'] });
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
     },
   });
 
   const addSeatsMutation = useMutation({
-    mutationFn: ({ id, seats }: { id: string; seats: number }) => addSeatsApi(id, seats),
+    mutationFn: ({ id, seats }: { id: string; seats: number }) =>
+      addSeatsApi(id, seats),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['events'] });
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
     },
   });
-
-  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setActionError('Please select a valid image file (PNG, JPG, WebP).');
-      return;
-    }
-    setActionError(null);
-    try {
-      const dataUrl = await compressImageFile(file);
-      setValue('imageUrl', dataUrl, { shouldDirty: true, shouldValidate: true });
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Unable to process image');
-    }
-  };
 
   const onCreate = async (values: CreateEventFormValues): Promise<void> => {
     setActionError(null);
     const parsedDate = new Date(values.dateTime);
     if (Number.isNaN(parsedDate.getTime())) {
-      setActionError('Please enter a valid date and time.');
+      setActionError("Please enter a valid date and time.");
       return;
     }
 
     try {
+      const validTiers = useSeatTiers
+        ? seatTiers.filter((t) => t.name.trim().length > 0 && t.seats > 0)
+        : undefined;
+
+      const validShowtimes = useSeatTiers
+        ? showtimes.filter((s) => s.time.trim().length > 0)
+        : undefined;
+
       await createMutation.mutateAsync({
-        eventCode: values.eventCode,
+        ...(values.eventCode?.trim()
+          ? { eventCode: values.eventCode.trim() }
+          : {}),
         name: values.name,
         venue: values.venue,
         category: values.category,
         dateTime: parsedDate.toISOString(),
         ticketPrice: values.ticketPrice,
         totalSeats: values.totalSeats,
-        description: values.description?.trim() ? values.description.trim() : undefined,
-        imageUrl: values.imageUrl?.trim() ? values.imageUrl.trim() : undefined,
+        ...(validTiers && validTiers.length > 0
+          ? { seatTiers: validTiers }
+          : {}),
+        ...(validShowtimes && validShowtimes.length > 0
+          ? { showtimes: validShowtimes }
+          : {}),
+        ...(eventImages.length > 0 ? { images: eventImages } : {}),
+        description: values.description?.trim()
+          ? values.description.trim()
+          : undefined,
       });
+      setSeatTiers(DEFAULT_SEAT_TIERS);
+      setShowtimes(DEFAULT_SHOWTIMES);
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : 'Failed to create event');
+      setActionError(
+        err instanceof ApiError ? err.message : "Failed to create event",
+      );
     }
   };
 
   const handleAddSeats = async (eventId: string): Promise<void> => {
     const seats = seatsToAdd[eventId] ?? 0;
     if (!Number.isInteger(seats) || seats < 1) {
-      setActionError('Seats to add must be a positive integer.');
+      setActionError("Seats to add must be a positive integer.");
       return;
     }
     setActionError(null);
@@ -189,7 +214,9 @@ export function AdminEventsPage() {
       await addSeatsMutation.mutateAsync({ id: eventId, seats });
       setSeatsToAdd((prev) => ({ ...prev, [eventId]: 0 }));
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : 'Failed to add seats');
+      setActionError(
+        err instanceof ApiError ? err.message : "Failed to add seats",
+      );
     }
   };
 
@@ -214,40 +241,57 @@ export function AdminEventsPage() {
       )}
 
       <Card className="p-6 shadow-sm">
-        <form onSubmit={handleSubmit(onCreate)} className="grid gap-4 sm:grid-cols-2">
+        <form
+          onSubmit={handleSubmit(onCreate)}
+          className="grid gap-4 sm:grid-cols-2"
+        >
           <h2 className="font-display text-lg font-semibold text-foreground sm:col-span-2">
             Create New Event
           </h2>
 
           <div>
-            <label className="block text-xs font-medium text-foreground">Event Code</label>
+            <label className="block text-xs font-medium text-foreground">
+              Event Code{" "}
+              <span className="text-muted-foreground">
+                (optional — auto-generated)
+              </span>
+            </label>
             <Input
               type="text"
-              placeholder="CONF-2027"
-              {...register('eventCode')}
+              placeholder="Auto-generated if left blank"
+              {...register("eventCode")}
               className="mt-1"
             />
-            {errors.eventCode && (
-              <p className="mt-1 text-xs text-destructive">{errors.eventCode.message}</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-foreground">
+              Name
+            </label>
+            <Input type="text" {...register("name")} className="mt-1" />
+            {errors.name && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.name.message}
+              </p>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground">Name</label>
-            <Input type="text" {...register('name')} className="mt-1" />
-            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>}
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground">Venue</label>
-            <Input type="text" {...register('venue')} className="mt-1" />
+            <label className="block text-xs font-medium text-foreground">
+              Venue
+            </label>
+            <Input type="text" {...register("venue")} className="mt-1" />
             {errors.venue && (
-              <p className="mt-1 text-xs text-destructive">{errors.venue.message}</p>
+              <p className="mt-1 text-xs text-destructive">
+                {errors.venue.message}
+              </p>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground">Category</label>
+            <label className="block text-xs font-medium text-foreground">
+              Category
+            </label>
             <Controller
               control={control}
               name="category"
@@ -267,122 +311,173 @@ export function AdminEventsPage() {
               )}
             />
             {errors.category && (
-              <p className="mt-1 text-xs text-destructive">{errors.category.message}</p>
+              <p className="mt-1 text-xs text-destructive">
+                {errors.category.message}
+              </p>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground">Date &amp; Time</label>
-            <Input type="datetime-local" {...register('dateTime')} className="mt-1" />
-            {errors.dateTime && (
-              <p className="mt-1 text-xs text-destructive">{errors.dateTime.message}</p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-foreground">Price ($)</label>
-              <Input
-                type="number"
-                step="0.01"
-                min={0}
-                {...register('ticketPrice')}
-                className="mt-1"
-              />
-              {errors.ticketPrice && (
-                <p className="mt-1 text-xs text-destructive">{errors.ticketPrice.message}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-foreground">Total Seats</label>
-              <Input type="number" min={1} {...register('totalSeats')} className="mt-1" />
-              {errors.totalSeats && (
-                <p className="mt-1 text-xs text-destructive">{errors.totalSeats.message}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-foreground">
-              Event Poster Image (upload or paste URL)
+              Date &amp; Time
             </label>
-            <div className="mt-1 flex flex-wrap items-center gap-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleImageFileChange}
-                className="hidden"
-                id="event-image-upload"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                className="gap-2"
-              >
-                <Upload className="h-4 w-4" />
-                Upload Image
-              </Button>
-              <Input
-                type="text"
-                placeholder="Or paste /images/events/... or https://..."
-                {...register('imageUrl')}
-                className="min-w-[220px] flex-1"
-              />
-              {currentImageUrl && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setValue('imageUrl', '');
-                    if (fileInputRef.current) fileInputRef.current.value = '';
-                  }}
-                >
-                  <Trash2 className="mr-1 h-3.5 w-3.5" />
-                  Clear
-                </Button>
-              )}
-            </div>
+            <Controller
+              control={control}
+              name="dateTime"
+              render={({ field }) => {
+                const parsed = field.value ? new Date(field.value) : undefined;
+                const validDate =
+                  parsed && !Number.isNaN(parsed.getTime())
+                    ? parsed
+                    : undefined;
+                const timePart = field.value?.includes("T")
+                  ? field.value.split("T")[1].slice(0, 5)
+                  : "19:00";
 
-            {currentImageUrl ? (
-              <div className="mt-3 flex items-center gap-3 rounded-xl border border-border bg-muted/30 p-2.5">
-                <img
-                  src={currentImageUrl}
-                  alt="Event preview"
-                  className="h-16 w-24 rounded-lg object-cover"
-                />
-                <span className="text-xs text-muted-foreground">
-                  Poster preview ready for customer listing.
-                </span>
-              </div>
-            ) : (
-              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ImagePlus className="h-3.5 w-3.5" />
-                Optional — if left blank, a category poster visual will be used.
+                const updateDateTime = (
+                  nextDate: Date | undefined,
+                  nextTime: string,
+                ): void => {
+                  if (!nextDate) {
+                    field.onChange("");
+                    return;
+                  }
+                  const datePart = nextDate.toLocaleDateString("en-CA");
+                  field.onChange(`${datePart}T${nextTime || "19:00"}`);
+                };
+
+                return (
+                  <Popover
+                    open={datePickerOpen}
+                    onOpenChange={setDatePickerOpen}
+                  >
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="mt-1 h-10 w-full justify-start gap-2 font-normal"
+                      >
+                        <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+                        <span className="truncate tabular-nums">
+                          {validDate
+                            ? `${format(validDate, "MMM d, yyyy")} · ${timePart}`
+                            : "Select date & time"}
+                        </span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="p-0">
+                      <Calendar
+                        mode="single"
+                        selected={validDate}
+                        showTime
+                        timeValue={timePart}
+                        onSelect={(date) => updateDateTime(date, timePart)}
+                        onTimeChange={(time) =>
+                          updateDateTime(validDate ?? new Date(), time)
+                        }
+                      />
+                    </PopoverContent>
+                  </Popover>
+                );
+              }}
+            />
+            {errors.dateTime && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.dateTime.message}
               </p>
             )}
           </div>
+
+          <div className="sm:col-span-2 flex items-center gap-2">
+            <input
+              id="use-seat-tiers"
+              type="checkbox"
+              checked={useSeatTiers}
+              onChange={(e) => setUseSeatTiers(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-primary"
+            />
+            <label
+              htmlFor="use-seat-tiers"
+              className="text-xs font-medium text-foreground"
+            >
+              Configure Theater / Hall Seating Tiers (e.g., Royal, Recliner)
+            </label>
+          </div>
+
+          {useSeatTiers ? (
+            <>
+              <SeatTierBuilder tiers={seatTiers} onChange={setSeatTiers} />
+              <ShowtimesBuilder showtimes={showtimes} onChange={setShowtimes} />
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+              <div>
+                <label className="block text-xs font-medium text-foreground">
+                  Price ($)
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  {...register("ticketPrice")}
+                  className="mt-1"
+                />
+                {errors.ticketPrice && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.ticketPrice.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-foreground">
+                  Total Seats
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  {...register("totalSeats")}
+                  className="mt-1"
+                />
+                {errors.totalSeats && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.totalSeats.message}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <EventImagesBuilder
+            images={eventImages}
+            onChange={setEventImages}
+            onError={setActionError}
+          />
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-foreground">
               Description (optional)
             </label>
-            <Input type="text" {...register('description')} className="mt-1" />
+            <Input type="text" {...register("description")} className="mt-1" />
           </div>
 
           <div className="sm:col-span-2">
-            <Button type="submit" disabled={isSubmitting || createMutation.isPending}>
-              {createMutation.isPending ? 'Creating...' : 'Create Event'}
+            <Button
+              type="submit"
+              disabled={isSubmitting || createMutation.isPending}
+            >
+              {createMutation.isPending ? "Creating..." : "Create Event"}
             </Button>
           </div>
         </form>
       </Card>
 
       <div className="space-y-3">
-        <h2 className="font-display text-lg font-semibold text-foreground">Existing Events</h2>
-        {isLoading && <p className="text-sm text-muted-foreground">Loading events...</p>}
+        <h2 className="font-display text-lg font-semibold text-foreground">
+          Existing Events
+        </h2>
+        {isLoading && (
+          <p className="text-sm text-muted-foreground">Loading events...</p>
+        )}
         {events.map((event) => (
           <Card
             key={event.id}
@@ -397,7 +492,7 @@ export function AdminEventsPage() {
               <div>
                 <div className="flex items-center gap-2">
                   <p className="font-semibold text-foreground">
-                    {event.name}{' '}
+                    {event.name}{" "}
                     <span className="font-mono text-xs text-muted-foreground">
                       ({event.eventCode})
                     </span>
@@ -418,9 +513,12 @@ export function AdminEventsPage() {
                 type="number"
                 min={1}
                 placeholder="+Seats"
-                value={seatsToAdd[event.id] || ''}
+                value={seatsToAdd[event.id] || ""}
                 onChange={(e) =>
-                  setSeatsToAdd((prev) => ({ ...prev, [event.id]: Number(e.target.value) }))
+                  setSeatsToAdd((prev) => ({
+                    ...prev,
+                    [event.id]: Number(e.target.value),
+                  }))
                 }
                 className="w-24"
               />
