@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: false,
+    setupFiles: ['tests/helpers/setup.ts'],
     pool: 'forks',
     poolOptions: {
       forks: {
