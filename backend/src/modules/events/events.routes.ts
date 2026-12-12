@@ -2,6 +2,13 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
+  addSeatsSchema,
+  bookTicketsSchema,
+  type AddSeatsInput,
+  type BookTicketsInput,
+} from '../bookings/bookings.schema.js';
+import { addEventSeats, bookTickets } from '../bookings/bookings.service.js';
+import {
   createEventSchema,
   searchEventsSchema,
   updateEventSchema,
@@ -88,3 +95,36 @@ eventsRouter.delete('/:id', requireAuth, requireRole('ADMIN'), async (req, res, 
     next(err);
   }
 });
+
+eventsRouter.post(
+  '/:id/book',
+  requireAuth,
+  validateBody(bookTicketsSchema),
+  async (req, res, next) => {
+    try {
+      const eventId = String(req.params.id);
+      const { tickets } = req.body as BookTicketsInput;
+      const booking = await bookTickets(req.user!.id, eventId, tickets);
+      res.status(201).json({ booking });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+eventsRouter.post(
+  '/:id/add-seats',
+  requireAuth,
+  requireRole('ADMIN'),
+  validateBody(addSeatsSchema),
+  async (req, res, next) => {
+    try {
+      const eventId = String(req.params.id);
+      const { seats } = req.body as AddSeatsInput;
+      const event = await addEventSeats(eventId, seats);
+      res.status(200).json({ event });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
