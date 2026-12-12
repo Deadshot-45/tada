@@ -1,8 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AdminEventsPage } from './pages/AdminEventsPage';
+import { EventBookingPage } from './pages/EventBookingPage';
 import { EventDetailPage } from './pages/EventDetailPage';
 import { EventsPage } from './pages/EventsPage';
 import { HomePage } from './pages/HomePage';
@@ -44,6 +46,14 @@ function AppRoutes() {
         element={
           <InnerLayout>
             <EventDetailPage />
+          </InnerLayout>
+        }
+      />
+      <Route
+        path="/events/:id/book"
+        element={
+          <InnerLayout>
+            <EventBookingPage />
           </InnerLayout>
         }
       />
@@ -91,6 +101,7 @@ export function App() {
         <BrowserRouter>
           <Navbar />
           <AppRoutes />
+          <Footer />
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
