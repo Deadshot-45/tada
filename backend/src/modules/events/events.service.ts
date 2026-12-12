@@ -24,6 +24,7 @@ export async function createEvent(input: CreateEventInput): Promise<Event> {
         description: input.description ?? null,
         venue: input.venue,
         category: input.category,
+        imageUrl: input.imageUrl ?? null,
         dateTime: input.dateTime,
         ticketPrice: input.ticketPrice,
         totalSeats: input.totalSeats,

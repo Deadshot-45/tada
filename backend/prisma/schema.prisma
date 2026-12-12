@@ -28,6 +28,15 @@ model User {
   updatedAt    DateTime  @updatedAt
 }
 
+model Image {
+  id     String @id @default(cuid())
+  url    String
+  eventId String
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 model Event {
   id             String    @id @default(cuid())
   eventCode      String    @unique
@@ -35,6 +44,7 @@ model Event {
   description    String?
   venue          String
   category       String
+  imageUrl       []
   dateTime       DateTime
   ticketPrice    Decimal   @db.Decimal(10, 2)
   totalSeats     Int

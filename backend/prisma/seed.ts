@@ -8,6 +8,7 @@ interface SeedEvent {
   description: string;
   venue: string;
   category: string;
+  imageUrl: string;
   dateTime: Date;
   ticketPrice: number;
   totalSeats: number;
@@ -21,6 +22,7 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Three-stage electronic and indie live showcase with late-night headliners.',
     venue: 'Horizon Arena, Austin',
     category: 'CONCERT',
+    imageUrl: '/images/events/neon-sounds.jpg',
     dateTime: new Date('2027-03-18T19:30:00.000Z'),
     ticketPrice: 45,
     totalSeats: 250,
@@ -32,6 +34,7 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Hands-on engineering talks on distributed databases, reliability, and compilers.',
     venue: 'Moscone West, San Francisco',
     category: 'TECH',
+    imageUrl: '/images/events/systems-summit.jpg',
     dateTime: new Date('2027-04-09T09:00:00.000Z'),
     ticketPrice: 120,
     totalSeats: 400,
@@ -43,6 +46,7 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Prime-time stadium clash between the top two regional clubs.',
     venue: 'Founders Stadium, Chicago',
     category: 'SPORTS',
+    imageUrl: '/images/events/metro-derby.jpg',
     dateTime: new Date('2027-05-02T18:00:00.000Z'),
     ticketPrice: 75,
     totalSeats: 500,
@@ -54,6 +58,7 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Contemporary stage drama with live chamber ensemble accompaniment.',
     venue: 'Lyric Playhouse, New York',
     category: 'THEATRE',
+    imageUrl: '/images/events/glass-orchestra.jpg',
     dateTime: new Date('2027-05-21T20:00:00.000Z'),
     ticketPrice: 60,
     totalSeats: 180,
@@ -65,6 +70,7 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Single-track sessions on typography, interaction design, and front-end craft.',
     venue: 'Civic Auditorium, Seattle',
     category: 'CONFERENCE',
+    imageUrl: '/images/events/design-craft.jpg',
     dateTime: new Date('2027-06-14T10:00:00.000Z'),
     ticketPrice: 95,
     totalSeats: 300,
@@ -76,10 +82,47 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Intimate unplugged performances in a historic brick acoustic hall.',
     venue: 'Union Hall, Boston',
     category: 'CONCERT',
+    imageUrl: '/images/events/midnight-acoustic.jpg',
     dateTime: new Date('2027-07-08T21:00:00.000Z'),
     ticketPrice: 38.5,
     totalSeats: 120,
     seatsAvailable: 16,
+  },
+  {
+    eventCode: 'MOV-2027-07',
+    name: 'Interstellar IMAX Re-Release',
+    description: '70mm IMAX presentation with remastered spatial audio and reserved recliner seating.',
+    venue: 'IMAX Dome, Los Angeles',
+    category: 'MOVIE',
+    imageUrl: '/images/events/interstellar-imax.jpg',
+    dateTime: new Date('2027-02-20T18:30:00.000Z'),
+    ticketPrice: 22,
+    totalSeats: 180,
+    seatsAvailable: 42,
+  },
+  {
+    eventCode: 'MOV-2027-08',
+    name: 'Avengers: Doomsday (3D)',
+    description: 'Opening-week Laser 3D screening with Dolby Atmos sound and multiple daily showtimes.',
+    venue: 'Sapna Sangeeta Lumiere, Indore',
+    category: 'MOVIE',
+    imageUrl: '/images/events/avengers-doomsday.jpg',
+    dateTime: new Date('2027-03-05T19:00:00.000Z'),
+    ticketPrice: 18,
+    totalSeats: 220,
+    seatsAvailable: 64,
+  },
+  {
+    eventCode: 'MOV-2027-09',
+    name: 'Dune: Messiah (Laser 3D)',
+    description: 'Premiere auditorium screening in English, Hindi, Tamil, and Telugu with BOX & ROYAL seating.',
+    venue: 'PVR IMAX, Mumbai',
+    category: 'MOVIE',
+    imageUrl: '/images/events/dune-messiah.jpg',
+    dateTime: new Date('2027-04-16T20:15:00.000Z'),
+    ticketPrice: 20,
+    totalSeats: 200,
+    seatsAvailable: 55,
   },
 ];
 
@@ -141,6 +184,7 @@ async function main(): Promise<void> {
         description: event.description,
         venue: event.venue,
         category: event.category,
+        imageUrl: event.imageUrl,
         dateTime: event.dateTime,
         ticketPrice: event.ticketPrice,
         totalSeats: event.totalSeats,
