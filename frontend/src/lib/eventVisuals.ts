@@ -7,6 +7,16 @@ export interface CategoryVisual {
 }
 
 const CATEGORY_VISUALS: Record<string, CategoryVisual> = {
+  MOVIE: {
+    gradient: 'from-rose-600 via-fuchsia-800 to-slate-950',
+    ambient: 'from-rose-500/25 via-fuchsia-500/15 to-transparent',
+    accentText: 'text-rose-200',
+    eyebrow: 'NOW SHOWING IN CINEMAS',
+    highlights: [
+      'Available in multiple languages and 2D / 3D screen formats.',
+      'Choose your preferred showtime, language, and seat count.',
+    ],
+  },
   CONCERT: {
     gradient: 'from-fuchsia-600 via-purple-700 to-slate-900',
     ambient: 'from-fuchsia-500/25 via-purple-500/15 to-transparent',
@@ -99,8 +109,12 @@ const CATEGORY_LANGUAGES: Record<string, string[]> = {
   SPORTS: ['English'],
 };
 
+export function isMovieEvent(category: string): boolean {
+  return category.trim().toUpperCase() === 'MOVIE';
+}
+
 export function getEventLanguages(category: string): string[] {
-  return CATEGORY_LANGUAGES[category.toUpperCase()] ?? ['English', 'Hindi'];
+  return CATEGORY_LANGUAGES[category.toUpperCase()] ?? ['English'];
 }
 
 export interface ShowtimeSlot {

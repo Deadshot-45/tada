@@ -26,7 +26,7 @@ import {
 } from '../lib/eventVisuals';
 import type { EventItem, EventSearchFilters } from '../types/api';
 
-const QUICK_CATEGORIES = ['CONCERT', 'TECH', 'SPORTS', 'THEATRE', 'CONFERENCE'];
+const QUICK_CATEGORIES = ['MOVIE', 'CONCERT', 'TECH', 'SPORTS', 'THEATRE', 'CONFERENCE'];
 
 export function HomePage() {
   const { user } = useAuth();
@@ -116,9 +116,9 @@ export function HomePage() {
 
               <div className="grid px-8 flex-1 items-center gap-8 md:grid-cols-[1.2fr_0.8fr]">
                 <div className="space-y-4">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/75 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
-                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-                    Spotlight
+                  <div className="inline-flex items-center gap-2 px-3 py-1 text-md font-medium text-muted-foreground tabular-nums backdrop-blur">
+                    <span className="size-2 rounded-full bg-indigo-500" />
+                    {formatShortEventDate(activeHero.dateTime)}
                   </div>
                   <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
                     {activeHero.name}
@@ -154,28 +154,38 @@ export function HomePage() {
                   <div
                     className={`relative flex aspect-[3/4] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br ${heroVisual.gradient} p-5 text-white shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:-translate-y-1`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-black/30 px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase backdrop-blur">
+                    {activeHero.imageUrl && (
+                      <>
+                        <img
+                          src={activeHero.imageUrl}
+                          alt={activeHero.name}
+                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/45" />
+                      </>
+                    )}
+                    <div className="relative flex items-center justify-between">
+                      <span className="rounded-full bg-black/40 px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase backdrop-blur">
                         {activeHero.category}
                       </span>
-                      <span className="font-mono text-[11px] text-white/75">
+                      <span className="font-mono text-[11px] text-white/85">
                         {activeHero.eventCode}
                       </span>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="relative space-y-2">
                       <p className={`text-[11px] font-semibold tracking-widest uppercase ${heroVisual.accentText}`}>
                         {heroVisual.eyebrow}
                       </p>
                       <h2 className="font-display text-2xl leading-tight font-bold">
                         {activeHero.name}
                       </h2>
-                      <p className="text-xs text-white/80">
+                      <p className="text-xs text-white/85">
                         {formatShortEventDate(activeHero.dateTime)}
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs">
+                    <div className="relative flex items-center justify-between border-t border-white/15 pt-3 text-xs">
                       <span className="font-semibold">
                         {formatOnwardsPrice(activeHero.ticketPrice)}
                       </span>
@@ -352,18 +362,29 @@ export function HomePage() {
               >
                 <Link
                   to={`/events/${event.id}`}
-                  className={`relative flex aspect-[4/5] flex-col justify-between bg-gradient-to-br ${visual.gradient} p-4 text-white`}
+                  className={`relative flex aspect-[4/5] flex-col justify-between overflow-hidden bg-gradient-to-br ${visual.gradient} p-4 text-white`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge className="border-0 bg-black/30 text-[10px] font-semibold text-white backdrop-blur">
+                  {event.imageUrl && (
+                    <>
+                      <img
+                        src={event.imageUrl}
+                        alt={event.name}
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/45" />
+                    </>
+                  )}
+                  <div className="relative flex items-center justify-between gap-2">
+                    <Badge className="border-0 bg-black/40 text-[10px] font-semibold text-white backdrop-blur">
                       {event.category}
                     </Badge>
-                    <span className="rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-medium backdrop-blur">
+                    <span className="rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-medium backdrop-blur">
                       {isPast ? 'Ended' : soldOut ? 'Sold out' : `${event.seatsAvailable} left`}
                     </span>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="relative space-y-1.5">
                     <p className={`text-[10px] font-semibold tracking-widest uppercase ${visual.accentText}`}>
                       {visual.eyebrow}
                     </p>
