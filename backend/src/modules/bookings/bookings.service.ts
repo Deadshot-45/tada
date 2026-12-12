@@ -7,6 +7,7 @@ interface LockedBookingRow {
   id: string;
   userId: string;
   eventId: string;
+  showtimeId: string;
   tickets: number;
   status: BookingStatus;
 }
@@ -14,6 +15,7 @@ interface LockedBookingRow {
 export async function bookTickets(
   userId: string,
   eventId: string,
+  showtimeId: string,
   seatIds: string[],
 ) {
   const uniqueSeatIds = [...new Set(seatIds)].sort();
@@ -25,10 +27,11 @@ export async function bookTickets(
     const now = new Date();
     const { event, lockedSeats } = await lockAndValidateSeatsForUser(tx, {
       eventId,
+      showtimeId,
       userId,
       uniqueSeatIds,
       now,
-      pastEventMessage: 'Cannot book tickets for a past event',
+      pastEventMessage: 'Cannot book tickets for a past showtime',
     });
 
     const totalPrice = lockedSeats.reduce(
@@ -45,6 +48,11 @@ export async function bookTickets(
       },
     });
 
+    await tx.showtime.update({
+      where: { id: showtimeId },
+      data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
+    });
+
     await tx.event.update({
       where: { id: eventId },
       data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
@@ -54,12 +62,13 @@ export async function bookTickets(
       data: {
         userId,
         eventId,
+        showtimeId,
         tickets: uniqueSeatIds.length,
         totalPrice,
         status: 'CONFIRMED',
         bookedAt: now,
         bookedSeats: {
-          create: uniqueSeatIds.map((seatId) => ({ eventId, seatId })),
+          create: uniqueSeatIds.map((seatId) => ({ eventId, showtimeId, seatId })),
         },
       },
       include: {
@@ -67,35 +76,53 @@ export async function bookTickets(
           include: { seat: true },
         },
         event: true,
+        showtime: true,
       },
     });
   });
 }
 
-export async function addEventSeats(eventId: string, seats: number): Promise<Event> {
+export async function addEventSeats(
+  eventId: string,
+  showtimeId: string,
+  seats: number,
+): Promise<Event> {
   return prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id
-      FROM "Event"
-      WHERE id = ${eventId}
+    const showtimes = await tx.$queryRaw<Array<{ id: string; eventId: string }>>`
+      SELECT id, "eventId"
+      FROM "Showtime"
+      WHERE id = ${showtimeId}
       FOR UPDATE
     `;
-    if (!rows[0]) {
-      throw new AppError(404, 'Event not found');
+    const showtime = showtimes[0];
+    if (!showtime) {
+      throw new AppError(404, 'Showtime not found');
+    }
+    if (showtime.eventId !== eventId) {
+      throw new AppError(400, 'Showtime does not belong to this event');
     }
 
-    const existingCount = await tx.seat.count({ where: { eventId } });
+    const existingCount = await tx.seat.count({ where: { showtimeId } });
     const newSeats = buildSeatDefinitions(seats, existingCount);
 
     await tx.seat.createMany({
-      data: newSeats.map((s) => ({ ...s, eventId })),
+      data: newSeats.map((s) => ({ ...s, eventId, showtimeId })),
+    });
+
+    await tx.showtime.update({
+      where: { id: showtimeId },
+      data: { seatsAvailable: { increment: seats } },
     });
 
     return tx.event.update({
       where: { id: eventId },
       data: {
-        totalSeats: { increment: seats },
         seatsAvailable: { increment: seats },
+      },
+      include: {
+        showtimeSlots: {
+          orderBy: { dateTime: 'asc' },
+        },
       },
     });
   });
@@ -106,6 +133,7 @@ export async function getUserBookings(userId: string) {
     where: { userId },
     include: {
       event: true,
+      showtime: true,
       bookedSeats: {
         include: { seat: true },
       },
@@ -117,7 +145,7 @@ export async function getUserBookings(userId: string) {
 export async function cancelBooking(userId: string, bookingId: string): Promise<Booking> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<LockedBookingRow[]>`
-      SELECT id, "userId", "eventId", tickets, status
+      SELECT id, "userId", "eventId", "showtimeId", tickets, status
       FROM "Booking"
       WHERE id = ${bookingId}
       FOR UPDATE
@@ -136,12 +164,12 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
       throw new AppError(400, 'Booking is already cancelled');
     }
 
-    const event = await tx.event.findUniqueOrThrow({
-      where: { id: booking.eventId },
+    const showtime = await tx.showtime.findUniqueOrThrow({
+      where: { id: booking.showtimeId },
     });
 
-    if (event.dateTime <= new Date()) {
-      throw new AppError(400, 'Cannot cancel booking for a past event');
+    if (showtime.dateTime <= new Date()) {
+      throw new AppError(400, 'Cannot cancel booking for a past showtime');
     }
 
     const bookedSeats = await tx.bookedSeat.findMany({
@@ -165,6 +193,11 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
     }
 
     const seatsToRestore = bookedSeats.length > 0 ? bookedSeats.length : booking.tickets;
+    await tx.showtime.update({
+      where: { id: booking.showtimeId },
+      data: { seatsAvailable: { increment: seatsToRestore } },
+    });
+
     await tx.event.update({
       where: { id: booking.eventId },
       data: { seatsAvailable: { increment: seatsToRestore } },

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MapPin, SlidersHorizontal } from "lucide-react";
 import {
@@ -23,10 +23,10 @@ import {
 import {
   getCategoryVisual,
   getEventLanguages,
-  getEventShowtimes,
   isMovieEvent,
   type ShowtimeSlot,
 } from "../lib/eventVisuals";
+import type { ShowtimeRecord } from "../types/api";
 
 function resolvePeriod(timeLabel: string): "Morning" | "Afternoon" | "Evening" {
   const upper = timeLabel.toUpperCase();
@@ -38,6 +38,45 @@ function resolvePeriod(timeLabel: string): "Morning" | "Afternoon" | "Evening" {
   if (hour < 12) return "Morning";
   if (hour < 17) return "Afternoon";
   return "Evening";
+}
+
+interface NormalizedShowtime extends ShowtimeSlot {
+  dateTime: string;
+  dateKey: string;
+  dateLabel: string;
+  dayNum: string;
+  weekday: string;
+  month: string;
+  label: string | null;
+  seatsAvailable: number;
+}
+
+function toNormalizedShowtime(slot: ShowtimeRecord): NormalizedShowtime {
+  const d = new Date(slot.dateTime);
+  const labelTimeMatch = slot.label?.match(/(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+  const labelFormatMatch = slot.label?.match(/\(([^)]+)\)/);
+  const time = labelTimeMatch
+    ? labelTimeMatch[1].toUpperCase()
+    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const format = (labelFormatMatch?.[1] ?? "Standard") as ShowtimeSlot["format"];
+  const dayNum = d.toLocaleDateString(undefined, { day: "2-digit" });
+  const weekday = d.toLocaleDateString(undefined, { weekday: "short" });
+  const month = d.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
+
+  return {
+    id: slot.id,
+    dateTime: slot.dateTime,
+    dateKey: d.toISOString().slice(0, 10),
+    dateLabel: `${weekday} ${dayNum} ${month}`,
+    dayNum,
+    weekday,
+    month,
+    time,
+    period: resolvePeriod(time),
+    format,
+    label: slot.label,
+    seatsAvailable: slot.seatsAvailable,
+  };
 }
 
 export function EventBookingPage() {
@@ -57,11 +96,21 @@ export function EventBookingPage() {
     enabled: Boolean(id),
   });
 
-  const { data: seats = [] } = useQuery({
-    queryKey: ["events", "seats", id],
-    queryFn: () => fetchEventSeats(id!),
-    enabled: Boolean(id),
-  });
+  const normalizedSlots = useMemo<NormalizedShowtime[]>(() => {
+    if (!event) return [];
+    if (event.showtimeSlots && event.showtimeSlots.length > 0) {
+      return event.showtimeSlots.map(toNormalizedShowtime);
+    }
+    return [
+      toNormalizedShowtime({
+        id: event.id,
+        eventId: event.id,
+        dateTime: event.dateTime,
+        label: null,
+        seatsAvailable: event.seatsAvailable,
+      }),
+    ];
+  }, [event]);
 
   const languages = useMemo(
     () => (event ? getEventLanguages(event.category) : ["English"]),
@@ -72,21 +121,47 @@ export function EventBookingPage() {
   const selectedLanguage =
     initialLang && languages.includes(initialLang) ? initialLang : languages[0];
 
-  const [selectedDayOffset, setSelectedDayOffset] = useState(0);
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [formatFilter, setFormatFilter] = useState<string>("ALL");
   const [periodFilter, setPeriodFilter] = useState<string>("ALL");
-  const [selectedShowtime, setSelectedShowtime] = useState<ShowtimeSlot | null>(
-    null,
-  );
+  const [selectedShowtimeId, setSelectedShowtimeId] = useState<string | null>(null);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [selectedTierName, setSelectedTierName] = useState<string | null>(null);
   const [holdError, setHoldError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (normalizedSlots.length > 0 && !selectedDateKey) {
+      setSelectedDateKey(normalizedSlots[0].dateKey);
+    }
+    if (
+      event &&
+      !isMovieEvent(event.category) &&
+      normalizedSlots.length > 0 &&
+      !selectedShowtimeId
+    ) {
+      setSelectedShowtimeId(normalizedSlots[0].id);
+    }
+  }, [event, normalizedSlots, selectedDateKey, selectedShowtimeId]);
+
+  const activeShowtime = useMemo(
+    () => normalizedSlots.find((s) => s.id === selectedShowtimeId) ?? null,
+    [normalizedSlots, selectedShowtimeId],
+  );
+
+  const { data: seatsPayload } = useQuery({
+    queryKey: ["events", "seats", id, selectedShowtimeId],
+    queryFn: () => fetchEventSeats(id!, selectedShowtimeId!),
+    enabled: Boolean(id && selectedShowtimeId),
+  });
+
+  const seats = seatsPayload?.seats ?? [];
+
   const holdMutation = useMutation({
-    mutationFn: (seatIds: string[]) => holdSeatsApi(id!, seatIds),
+    mutationFn: ({ showtimeId, seatIds }: { showtimeId: string; seatIds: string[] }) =>
+      holdSeatsApi(id!, showtimeId, seatIds),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: ["events", "seats", id],
+        queryKey: ["events", "seats", id, selectedShowtimeId],
       });
     },
     onError: async (err) => {
@@ -96,7 +171,7 @@ export function EventBookingPage() {
           : "Unable to hold selected seats. Please try again.",
       );
       await queryClient.invalidateQueries({
-        queryKey: ["events", "seats", id],
+        queryKey: ["events", "seats", id, selectedShowtimeId],
       });
     },
   });
@@ -123,35 +198,36 @@ export function EventBookingPage() {
 
   const isScreenShow = isMovieEvent(event.category);
   const visual = getCategoryVisual(event.category);
-  const allShowtimes: ShowtimeSlot[] =
-    event.showtimes && event.showtimes.length > 0
-      ? event.showtimes.map((slot) => ({
-          id: slot.id,
-          time: slot.time,
-          period: resolvePeriod(slot.time),
-          format: slot.format as ShowtimeSlot["format"],
-        }))
-      : getEventShowtimes(event.category);
-  const filteredShowtimes = allShowtimes.filter((slot) => {
+
+  const dateStrip = Array.from(
+    new Map(
+      normalizedSlots.map((slot) => [
+        slot.dateKey,
+        {
+          dateKey: slot.dateKey,
+          dayNum: slot.dayNum,
+          weekday: slot.weekday,
+          month: slot.month,
+          dateLabel: slot.dateLabel,
+        },
+      ]),
+    ).values(),
+  );
+
+  const activeDateKey = selectedDateKey ?? dateStrip[0]?.dateKey ?? "";
+  const slotsForDate = normalizedSlots.filter((slot) => slot.dateKey === activeDateKey);
+  const filteredShowtimes = slotsForDate.filter((slot) => {
     if (formatFilter !== "ALL" && slot.format !== formatFilter) return false;
     if (periodFilter !== "ALL" && slot.period !== periodFilter) return false;
     return true;
   });
 
-  const baseDate = new Date(event.dateTime);
-  const dateStrip = [0, 1, 2, 3].map((offset) => {
-    const d = new Date(baseDate);
-    d.setDate(d.getDate() + offset);
-    return {
-      offset,
-      dayNum: d.toLocaleDateString(undefined, { day: "2-digit" }),
-      weekday: d.toLocaleDateString(undefined, { weekday: "short" }),
-      month: d.toLocaleDateString(undefined, { month: "short" }).toUpperCase(),
-    };
-  });
-
-  const isPast = new Date(event.dateTime) <= new Date();
-  const soldOut = event.seatsAvailable <= 0;
+  const activeSlotSeatsAvailable =
+    seatsPayload?.showtime?.seatsAvailable ?? activeShowtime?.seatsAvailable ?? event.seatsAvailable;
+  const activeSlotDateTime =
+    seatsPayload?.showtime?.dateTime ?? activeShowtime?.dateTime ?? event.dateTime;
+  const isPast = new Date(activeSlotDateTime) <= new Date();
+  const soldOut = activeSlotSeatsAvailable <= 0;
   const matchedTier =
     selectedTierName && event.seatTiers
       ? event.seatTiers.find((t) => t.name === selectedTierName)
@@ -192,26 +268,50 @@ export function EventBookingPage() {
     });
   };
 
-  const selectedDateItem = dateStrip[selectedDayOffset] ?? dateStrip[0];
-  const selectedDateLabel = `${selectedDateItem.weekday} ${selectedDateItem.dayNum} ${selectedDateItem.month}`;
+  const selectedDateLabel =
+    activeShowtime?.dateLabel ??
+    dateStrip.find((d) => d.dateKey === activeDateKey)?.dateLabel ??
+    "";
+
+  const handleSelectShowtimeId = (slotId: string | null): void => {
+    setSelectedShowtimeId(slotId);
+    setSelectedSeats([]);
+    setSelectedTierName(null);
+    setHoldError(null);
+  };
+
+  const handleSelectDateKey = (dateKey: string): void => {
+    setSelectedDateKey(dateKey);
+    setSelectedSeats([]);
+    setSelectedTierName(null);
+    setHoldError(null);
+    if (selectedShowtimeId) {
+      const firstOnDate = normalizedSlots.find((s) => s.dateKey === dateKey);
+      setSelectedShowtimeId(firstOnDate?.id ?? null);
+    }
+  };
 
   const handleProceedToCheckout = async (): Promise<void> => {
-    if (ticketCount < 1) return;
+    if (ticketCount < 1 || !selectedShowtimeId || isPast || soldOut) return;
     if (!user) {
       navigate("/login");
       return;
     }
     setHoldError(null);
-    const heldSeats = await holdMutation.mutateAsync(selectedSeats);
+    const heldSeats = await holdMutation.mutateAsync({
+      showtimeId: selectedShowtimeId,
+      seatIds: selectedSeats,
+    });
     const holdExpiresAt = heldSeats[0]?.holdExpiresAt ?? null;
     navigate(`/events/${event.id}/checkout`, {
       state: {
+        showtimeId: selectedShowtimeId,
         selectedSeats,
         selectedSeatLabels,
         holdExpiresAt,
         selectedTierName,
         selectedLanguage,
-        selectedShowtime,
+        selectedShowtime: activeShowtime,
         selectedDateLabel,
         unitPrice,
         totalPreview,
@@ -254,15 +354,15 @@ export function EventBookingPage() {
       {/* Date Strip */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <span className="mr-1 text-[11px] font-semibold tracking-widest text-muted-foreground uppercase">
-          {dateStrip[0].month}
+          {dateStrip[0]?.month ?? ""}
         </span>
         {dateStrip.map((d) => {
-          const active = d.offset === selectedDayOffset;
+          const active = d.dateKey === activeDateKey;
           return (
             <button
-              key={d.offset}
+              key={d.dateKey}
               type="button"
-              onClick={() => setSelectedDayOffset(d.offset)}
+              onClick={() => handleSelectDateKey(d.dateKey)}
               className={`flex min-w-[52px] flex-col items-center rounded-xl px-3 py-2 text-xs transition-colors ${
                 active
                   ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
@@ -366,17 +466,15 @@ export function EventBookingPage() {
 
         <div className="flex flex-wrap gap-3">
           {filteredShowtimes.map((slot) => {
-            const isSelected = selectedShowtime?.id === slot.id;
+            const isSelected = activeShowtime?.id === slot.id;
+            const slotPast = new Date(slot.dateTime) <= new Date();
+            const slotSoldOut = slot.seatsAvailable <= 0;
             return (
               <button
                 key={slot.id}
                 type="button"
-                disabled={isPast || soldOut}
-                onClick={() => {
-                  setSelectedShowtime(slot);
-                  setSelectedSeats([]);
-                  setSelectedTierName(null);
-                }}
+                disabled={slotPast || slotSoldOut}
+                onClick={() => handleSelectShowtimeId(slot.id)}
                 className={`min-w-[116px] rounded-xl border px-4 py-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   isSelected
                     ? "border-indigo-600 bg-indigo-600/10 text-indigo-700 dark:text-indigo-300"
@@ -385,7 +483,7 @@ export function EventBookingPage() {
               >
                 <p className="text-sm font-semibold">{slot.time}</p>
                 <p className="text-[10px] text-muted-foreground uppercase">
-                  {slot.format}
+                  {slotPast ? "Ended" : slotSoldOut ? "Sold Out" : `${slot.format} · ${slot.seatsAvailable} left`}
                 </p>
               </button>
             );
@@ -404,18 +502,18 @@ export function EventBookingPage() {
         {(isPast || soldOut) && (
           <div className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
             {isPast
-              ? "This event has already started or ended."
-              : "This event is sold out."}
+              ? "This showtime has already started or ended."
+              : "This showtime is sold out."}
           </div>
         )}
 
         {/* Full-Page Theater Seat Selection Dialog for screen/showtime events */}
-        {isScreenShow && selectedShowtime && !isPast && !soldOut && (
+        {isScreenShow && activeShowtime && !isPast && !soldOut && (
           <TheaterSeatMap
-            isOpen={Boolean(selectedShowtime)}
-            onClose={() => setSelectedShowtime(null)}
+            isOpen={Boolean(activeShowtime)}
+            onClose={() => handleSelectShowtimeId(null)}
             totalSeats={event.totalSeats}
-            seatsAvailable={event.seatsAvailable}
+            seatsAvailable={activeSlotSeatsAvailable}
             ticketPrice={Number(event.ticketPrice)}
             seatTiers={event.seatTiers}
             seats={seats}
@@ -426,16 +524,12 @@ export function EventBookingPage() {
             selectedTierName={selectedTierName}
             onToggleSeat={handleToggleSeat}
             eventName={event.name}
-            eventDate={selectedDateLabel}
-            eventTime={selectedShowtime.time}
+            eventDate={activeShowtime.dateLabel}
+            eventTime={activeShowtime.time}
             eventVenue={event.venue}
-            showtimes={filteredShowtimes}
-            selectedShowtime={selectedShowtime}
-            onSelectShowtime={(slot) => {
-              setSelectedShowtime(slot);
-              setSelectedSeats([]);
-              setSelectedTierName(null);
-            }}
+            showtimes={normalizedSlots}
+            selectedShowtime={activeShowtime}
+            onSelectShowtime={(slot) => handleSelectShowtimeId(slot.id)}
             selectedLanguage={selectedLanguage}
             totalPreview={totalPreview}
             isHolding={holdMutation.isPending}

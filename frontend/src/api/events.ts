@@ -6,6 +6,7 @@ import type {
   EventShowtime,
   SeatItem,
   SeatTier,
+  ShowtimeRecord,
 } from '../types/api';
 
 export interface EventImageInput {
@@ -49,26 +50,35 @@ export async function fetchEventById(id: string): Promise<EventItem> {
   return data.event;
 }
 
-export async function fetchEventSeats(eventId: string): Promise<SeatItem[]> {
-  const data = await apiFetch<{ seats: SeatItem[] }>(`/events/${eventId}/seats`);
-  return data.seats;
+export async function fetchEventSeats(
+  eventId: string,
+  showtimeId: string,
+): Promise<{ showtime: ShowtimeRecord; seats: SeatItem[] }> {
+  return apiFetch<{ showtime: ShowtimeRecord; seats: SeatItem[] }>(
+    `/events/${eventId}/seats?showtimeId=${encodeURIComponent(showtimeId)}`,
+  );
 }
 
-export async function holdSeatsApi(eventId: string, seatIds: string[]): Promise<SeatItem[]> {
+export async function holdSeatsApi(
+  eventId: string,
+  showtimeId: string,
+  seatIds: string[],
+): Promise<SeatItem[]> {
   const data = await apiFetch<{ seats: SeatItem[] }>(`/events/${eventId}/hold`, {
     method: 'POST',
-    body: JSON.stringify({ seatIds }),
+    body: JSON.stringify({ showtimeId, seatIds }),
   });
   return data.seats;
 }
 
 export async function bookTicketsApi(
   eventId: string,
+  showtimeId: string,
   seatIds: string[],
 ): Promise<BookingItem> {
   const data = await apiFetch<{ booking: BookingItem }>(`/events/${eventId}/book`, {
     method: 'POST',
-    body: JSON.stringify({ seatIds }),
+    body: JSON.stringify({ showtimeId, seatIds }),
   });
   return data.booking;
 }
@@ -96,10 +106,14 @@ export async function deleteEventApi(id: string): Promise<void> {
   await apiFetch<{ message: string }>(`/events/${id}`, { method: 'DELETE' });
 }
 
-export async function addSeatsApi(id: string, seats: number): Promise<EventItem> {
+export async function addSeatsApi(
+  id: string,
+  seats: number,
+  showtimeId?: string,
+): Promise<EventItem> {
   const data = await apiFetch<{ event: EventItem }>(`/events/${id}/add-seats`, {
     method: 'POST',
-    body: JSON.stringify({ seats }),
+    body: JSON.stringify(showtimeId ? { showtimeId, seats } : { seats }),
   });
   return data.event;
 }

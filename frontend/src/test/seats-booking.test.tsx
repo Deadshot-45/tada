@@ -22,7 +22,8 @@ vi.mock('../api/events', async () => {
   };
 });
 
-const futureIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+const day1Iso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+const day2Iso = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
 const pastIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
 const mockEvent: EventItem = {
@@ -33,10 +34,19 @@ const mockEvent: EventItem = {
   venue: 'IMAX Dome',
   category: 'MOVIE',
   imageUrl: null,
-  dateTime: futureIso,
+  dateTime: day1Iso,
   ticketPrice: 25,
   totalSeats: 3,
   seatsAvailable: 2,
+  showtimeSlots: [
+    {
+      id: 'slot-1',
+      eventId: 'evt-1',
+      dateTime: day1Iso,
+      label: '10:00 AM (IMAX)',
+      seatsAvailable: 2,
+    },
+  ],
 };
 
 const mockSeats: SeatItem[] = [
@@ -113,7 +123,10 @@ describe('Seat Map, Hold & Booking Flow', () => {
     );
 
     vi.mocked(eventsApi.fetchEventById).mockResolvedValue(mockEvent);
-    vi.mocked(eventsApi.fetchEventSeats).mockResolvedValue(mockSeats);
+    vi.mocked(eventsApi.fetchEventSeats).mockResolvedValue({
+      showtime: mockEvent.showtimeSlots![0],
+      seats: mockSeats,
+    } as never);
     const holdExpiry = new Date(Date.now() + 300_000).toISOString();
     vi.mocked(eventsApi.holdSeatsApi).mockResolvedValue([
       { ...mockSeats[0], status: 'HELD', heldByUserId: 'user-1', holdExpiresAt: holdExpiry },
@@ -135,12 +148,16 @@ describe('Seat Map, Hold & Booking Flow', () => {
         <Route path="/events/:id/book" element={<EventBookingPage />} />
         <Route path="/events/:id/checkout" element={<CheckoutPage />} />
       </Routes>,
-      { initialEntries: ['/events/evt-1/book'] },
+      { initialEntries: ['/events/evt-1/book?lang=English'] },
     );
 
-    // Select a showtime, then select Seat A1
     const showtimeText = await screen.findByText(/10:00 AM/i);
+    expect(screen.queryByRole('button', { name: /Row A Seat 1 - Available/i })).not.toBeInTheDocument();
     await userEvent.click(showtimeText.closest('button')!);
+
+    await waitFor(() => {
+      expect(eventsApi.fetchEventSeats).toHaveBeenCalledWith('evt-1', 'slot-1');
+    });
 
     await screen.findByRole('button', { name: /Row A Seat 1 - Available/i });
     await userEvent.click(screen.getByRole('button', { name: /Row A Seat 1 - Available/i }));
@@ -149,17 +166,79 @@ describe('Seat Map, Hold & Booking Flow', () => {
     await userEvent.click(proceedBtn);
 
     await waitFor(() => {
-      expect(eventsApi.holdSeatsApi).toHaveBeenCalledWith('evt-1', ['seat-a1']);
+      expect(eventsApi.holdSeatsApi).toHaveBeenCalledWith('evt-1', 'slot-1', ['seat-a1']);
     });
 
     const confirmBtn = await screen.findByRole('button', { name: /Confirm & Pay/i });
     await userEvent.click(confirmBtn);
 
     await waitFor(() => {
-      expect(eventsApi.bookTicketsApi).toHaveBeenCalledWith('evt-1', ['seat-a1']);
+      expect(eventsApi.bookTicketsApi).toHaveBeenCalledWith('evt-1', 'slot-1', ['seat-a1']);
     });
 
     expect(await screen.findByText(/Booking Confirmed/i)).toBeInTheDocument();
+  });
+
+  it('switches between date/time slots, fetches only the active slot seats, and clears previous seat selections', async () => {
+    const slot1 = {
+      id: 'slot-1',
+      eventId: 'evt-1',
+      dateTime: day1Iso,
+      label: '10:00 AM (2D)',
+      seatsAvailable: 2,
+    };
+    const slot2 = {
+      id: 'slot-2',
+      eventId: 'evt-1',
+      dateTime: day2Iso,
+      label: '06:30 PM (IMAX)',
+      seatsAvailable: 1,
+    };
+
+    const slot1Seats: SeatItem[] = [
+      { ...mockSeats[0], id: 's1-a1', showtimeId: 'slot-1', rowLabel: 'A', seatNumber: 1, status: 'AVAILABLE' },
+    ];
+    const slot2Seats: SeatItem[] = [
+      { ...mockSeats[0], id: 's2-b1', showtimeId: 'slot-2', rowLabel: 'B', seatNumber: 1, status: 'AVAILABLE' },
+    ];
+
+    vi.mocked(eventsApi.fetchEventById).mockResolvedValue({
+      ...mockEvent,
+      showtimeSlots: [slot1, slot2],
+    });
+    vi.mocked(eventsApi.fetchEventSeats).mockImplementation(async (_eventId, showtimeId) => {
+      if (showtimeId === 'slot-2') {
+        return { showtime: slot2, seats: slot2Seats } as never;
+      }
+      return { showtime: slot1, seats: slot1Seats } as never;
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/events/:id/book" element={<EventBookingPage />} />
+      </Routes>,
+      { initialEntries: ['/events/evt-1/book'] },
+    );
+
+    const slot1Btn = await screen.findByRole('button', { name: /10:00 AM/i });
+    await userEvent.click(slot1Btn);
+
+    const s1Seat = await screen.findByRole('button', { name: /Row A Seat 1 - Available/i });
+    await userEvent.click(s1Seat);
+    expect(screen.getByRole('button', { name: /Hold & Checkout|Proceed to Checkout/i })).toBeEnabled();
+
+    // Switch to slot 2 inside the dialog
+    const slot2Btn = screen.getByRole('button', { name: /06:30 PM/i });
+    await userEvent.click(slot2Btn);
+
+    await waitFor(() => {
+      expect(eventsApi.fetchEventSeats).toHaveBeenCalledWith('evt-1', 'slot-2');
+    });
+
+    expect(await screen.findByRole('button', { name: /Row B Seat 1 - Available/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Row A Seat 1/i })).not.toBeInTheDocument();
+    // Prior selection from slot 1 was cleared
+    expect(screen.getByRole('button', { name: /Select Seats/i })).toBeDisabled();
   });
 
   it('displays conflict error message when booking fails with 409', async () => {

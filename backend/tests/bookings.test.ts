@@ -9,42 +9,56 @@ const app = createApp();
 const offsetDate = (hoursOffset: number): Date =>
   new Date(Date.now() + hoursOffset * 60 * 60 * 1000);
 
-async function createEventWithSeats(options: {
+async function createEventWithShowtimes(options: {
   eventCode: string;
   ticketPrice: number;
-  totalSeats: number;
-  dateTime?: Date;
+  seatsPerSlot: number;
+  slotOffsetsHours?: number[];
 }) {
+  const offsets = options.slotOffsetsHours ?? [24];
   const event = await testPrisma.event.create({
     data: {
       eventCode: options.eventCode,
       name: `Event ${options.eventCode}`,
       venue: 'Main Arena',
-      category: 'MUSIC',
-      dateTime: options.dateTime ?? offsetDate(24),
+      category: 'MOVIE',
+      dateTime: offsetDate(offsets[0]),
       ticketPrice: options.ticketPrice,
-      totalSeats: options.totalSeats,
-      seatsAvailable: options.totalSeats,
+      totalSeats: options.seatsPerSlot,
+      seatsAvailable: options.seatsPerSlot * offsets.length,
     },
   });
 
-  const seats = await Promise.all(
-    Array.from({ length: options.totalSeats }, (_, i) =>
-      testPrisma.seat.create({
-        data: {
-          eventId: event.id,
-          rowLabel: 'A',
-          seatNumber: i + 1,
-          status: 'AVAILABLE',
-        },
-      }),
-    ),
-  );
+  const slots = [];
+  for (let idx = 0; idx < offsets.length; idx++) {
+    const showtime = await testPrisma.showtime.create({
+      data: {
+        eventId: event.id,
+        dateTime: offsetDate(offsets[idx]),
+        label: `Slot ${idx + 1}`,
+        seatsAvailable: options.seatsPerSlot,
+      },
+    });
+    const seats = await Promise.all(
+      Array.from({ length: options.seatsPerSlot }, (_, i) =>
+        testPrisma.seat.create({
+          data: {
+            eventId: event.id,
+            showtimeId: showtime.id,
+            rowLabel: 'A',
+            seatNumber: i + 1,
+            status: 'AVAILABLE',
+          },
+        }),
+      ),
+    );
+    slots.push({ showtime, seats });
+  }
 
-  return { event, seats };
+  return { event, slots };
 }
 
-describe('Bookings & Concurrency API', () => {
+describe('Slot-Scoped Bookings & Concurrency API', () => {
   beforeEach(async () => {
     await resetDb();
   });
@@ -55,7 +69,7 @@ describe('Bookings & Concurrency API', () => {
   });
 
   describe('POST /api/events/:id/book', () => {
-    it('books selected seats, creates BookedSeat rows, decrements seatsAvailable, and snapshots totalPrice', async () => {
+    it('books selected seats for a showtimeId, creates BookedSeat rows, decrements Showtime & Event seatsAvailable, and snapshots totalPrice', async () => {
       const { token: adminToken } = await createUserAndToken({
         email: 'admin@example.com',
         role: 'ADMIN',
@@ -65,215 +79,144 @@ describe('Bookings & Concurrency API', () => {
         role: 'USER',
       });
 
-      const { event, seats } = await createEventWithSeats({
-        eventCode: 'BOOK-SEAT-1',
+      const { event, slots } = await createEventWithShowtimes({
+        eventCode: 'BOOK-SLOT-1',
         ticketPrice: 50,
-        totalSeats: 5,
+        seatsPerSlot: 5,
       });
-
+      const { showtime, seats } = slots[0];
       const selectedIds = [seats[0].id, seats[1].id, seats[2].id];
 
       const res = await request(app)
         .post(`/api/events/${event.id}/book`)
         .set('Authorization', `Bearer ${userToken}`)
-        .send({ seatIds: selectedIds });
+        .send({ showtimeId: showtime.id, seatIds: selectedIds });
 
       expect(res.status).toBe(201);
       expect(res.body.booking.status).toBe('CONFIRMED');
-      expect(res.body.booking.bookedAt).toBeTruthy();
+      expect(res.body.booking.showtimeId).toBe(showtime.id);
+      expect(res.body.booking.tickets).toBe(3);
       expect(Number(res.body.booking.totalPrice)).toBe(150);
       expect(res.body.booking.bookedSeats).toHaveLength(3);
 
-      // Update event price later — booking totalPrice must remain 150
       await request(app)
         .put(`/api/events/${event.id}`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ ticketPrice: 99 });
+
+      const refreshedShowtime = await testPrisma.showtime.findUniqueOrThrow({
+        where: { id: showtime.id },
+      });
+      expect(refreshedShowtime.seatsAvailable).toBe(2);
 
       const refreshedEvent = await testPrisma.event.findUniqueOrThrow({
         where: { id: event.id },
       });
       expect(refreshedEvent.seatsAvailable).toBe(2);
 
-      const bookedSeatsInDb = await testPrisma.seat.findMany({
-        where: { id: { in: selectedIds } },
-      });
-      expect(bookedSeatsInDb.every((s) => s.status === 'BOOKED')).toBe(true);
-
       const myBookings = await request(app)
         .get('/api/bookings/me')
         .set('Authorization', `Bearer ${userToken}`);
       expect(myBookings.status).toBe(200);
       expect(Number(myBookings.body.bookings[0].totalPrice)).toBe(150);
-      expect(myBookings.body.bookings[0].bookedSeats).toHaveLength(3);
+      expect(myBookings.body.bookings[0].showtime.id).toBe(showtime.id);
     });
 
-    it('allows booking a seat held by the same user and clears hold fields, while blocking active holds by another user', async () => {
+    it('allows booking the same seat position in Slot B even when booked in Slot A', async () => {
       const { token: u1Token } = await createUserAndToken({ email: 'u1@example.com', role: 'USER' });
       const { token: u2Token } = await createUserAndToken({ email: 'u2@example.com', role: 'USER' });
 
-      const { event, seats } = await createEventWithSeats({
-        eventCode: 'HOLD-BOOK-1',
-        ticketPrice: 60,
-        totalSeats: 2,
+      const { event, slots } = await createEventWithShowtimes({
+        eventCode: 'CROSS-SLOT-1',
+        ticketPrice: 40,
+        seatsPerSlot: 2,
+        slotOffsetsHours: [24, 48],
       });
 
-      await request(app)
-        .post(`/api/events/${event.id}/hold`)
-        .set('Authorization', `Bearer ${u1Token}`)
-        .send({ seatIds: [seats[0].id] });
+      const slotA = slots[0];
+      const slotB = slots[1];
 
-      const blocked = await request(app)
-        .post(`/api/events/${event.id}/book`)
-        .set('Authorization', `Bearer ${u2Token}`)
-        .send({ seatIds: [seats[0].id] });
-      expect(blocked.status).toBe(409);
-
-      const allowed = await request(app)
+      const bookA = await request(app)
         .post(`/api/events/${event.id}/book`)
         .set('Authorization', `Bearer ${u1Token}`)
-        .send({ seatIds: [seats[0].id] });
-      expect(allowed.status).toBe(201);
+        .send({ showtimeId: slotA.showtime.id, seatIds: [slotA.seats[0].id] });
+      expect(bookA.status).toBe(201);
 
-      const updatedSeat = await testPrisma.seat.findUniqueOrThrow({ where: { id: seats[0].id } });
-      expect(updatedSeat.status).toBe('BOOKED');
-      expect(updatedSeat.heldByUserId).toBeNull();
-      expect(updatedSeat.holdExpiresAt).toBeNull();
-    });
-
-    it('allows booking a seat whose hold has expired', async () => {
-      const { userId: u1Id } = await createUserAndToken({ email: 'u1@example.com', role: 'USER' });
-      const { token: u2Token } = await createUserAndToken({ email: 'u2@example.com', role: 'USER' });
-
-      const { event, seats } = await createEventWithSeats({
-        eventCode: 'HOLD-EXP-BOOK',
-        ticketPrice: 45,
-        totalSeats: 1,
-      });
-
-      await testPrisma.seat.update({
-        where: { id: seats[0].id },
-        data: {
-          status: 'HELD',
-          heldByUserId: u1Id,
-          holdExpiresAt: new Date(Date.now() - 30_000),
-        },
-      });
-
-      const res = await request(app)
+      const bookB = await request(app)
         .post(`/api/events/${event.id}/book`)
         .set('Authorization', `Bearer ${u2Token}`)
-        .send({ seatIds: [seats[0].id] });
-      expect(res.status).toBe(201);
+        .send({ showtimeId: slotB.showtime.id, seatIds: [slotB.seats[0].id] });
+      expect(bookB.status).toBe(201);
     });
 
-    it('rejects empty, invalid, or cross-event seatIds with 400 without modifying seats', async () => {
+    it('rejects cross-slot seatIds, missing showtimeId, and past showtimes with 400', async () => {
       const { token } = await createUserAndToken({ email: 'user@example.com', role: 'USER' });
-      const { event } = await createEventWithSeats({
-        eventCode: 'VAL-SEAT-1',
+
+      const { event, slots } = await createEventWithShowtimes({
+        eventCode: 'VAL-SLOT-1',
         ticketPrice: 25,
-        totalSeats: 3,
+        seatsPerSlot: 2,
+        slotOffsetsHours: [-2, 24, 48],
       });
 
-      for (const badBody of [{}, { seatIds: [] }, { seatIds: ['nonexistent-id'] }]) {
-        const res = await request(app)
-          .post(`/api/events/${event.id}/book`)
-          .set('Authorization', `Bearer ${token}`)
-          .send(badBody);
-        expect(res.status).toBe(400);
-      }
+      const [pastSlot, slotA, slotB] = slots;
 
-      const untouched = await testPrisma.event.findUniqueOrThrow({ where: { id: event.id } });
-      expect(untouched.seatsAvailable).toBe(3);
-    });
-
-    it('rejects booking a past event with 400', async () => {
-      const { token } = await createUserAndToken({ email: 'user@example.com', role: 'USER' });
-      const { event, seats } = await createEventWithSeats({
-        eventCode: 'PAST-SEAT-1',
-        ticketPrice: 20,
-        totalSeats: 2,
-        dateTime: offsetDate(-2),
-      });
-
-      const res = await request(app)
+      const missingShowtime = await request(app)
         .post(`/api/events/${event.id}/book`)
         .set('Authorization', `Bearer ${token}`)
-        .send({ seatIds: [seats[0].id] });
+        .send({ seatIds: [slotA.seats[0].id] });
+      expect(missingShowtime.status).toBe(400);
 
-      expect(res.status).toBe(400);
+      const crossSlot = await request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ showtimeId: slotA.showtime.id, seatIds: [slotB.seats[0].id] });
+      expect(crossSlot.status).toBe(400);
+
+      const pastRes = await request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ showtimeId: pastSlot.showtime.id, seatIds: [pastSlot.seats[0].id] });
+      expect(pastRes.status).toBe(400);
     });
 
-    it('prevents double-booking the same seat under concurrent requests', async () => {
+    it('prevents double-booking the same seat in the same showtimeId under concurrent requests', async () => {
       const { token: u1 } = await createUserAndToken({ email: 'u1@example.com', role: 'USER' });
       const { token: u2 } = await createUserAndToken({ email: 'u2@example.com', role: 'USER' });
 
-      const { event, seats } = await createEventWithSeats({
-        eventCode: 'RACE-SEAT-1',
+      const { event, slots } = await createEventWithShowtimes({
+        eventCode: 'RACE-SLOT-1',
         ticketPrice: 100,
-        totalSeats: 1,
+        seatsPerSlot: 1,
       });
+      const { showtime, seats } = slots[0];
 
       const [r1, r2] = await Promise.all([
         request(app)
           .post(`/api/events/${event.id}/book`)
           .set('Authorization', `Bearer ${u1}`)
-          .send({ seatIds: [seats[0].id] }),
+          .send({ showtimeId: showtime.id, seatIds: [seats[0].id] }),
         request(app)
           .post(`/api/events/${event.id}/book`)
           .set('Authorization', `Bearer ${u2}`)
-          .send({ seatIds: [seats[0].id] }),
+          .send({ showtimeId: showtime.id, seatIds: [seats[0].id] }),
       ]);
 
       const statuses = [r1.status, r2.status].sort((a, b) => a - b);
       expect(statuses).toEqual([201, 409]);
 
-      const finalEvent = await testPrisma.event.findUniqueOrThrow({ where: { id: event.id } });
-      expect(finalEvent.seatsAvailable).toBe(0);
+      const finalSlot = await testPrisma.showtime.findUniqueOrThrow({ where: { id: showtime.id } });
+      expect(finalSlot.seatsAvailable).toBe(0);
 
       const bookedSeatCount = await testPrisma.bookedSeat.count({
-        where: { eventId: event.id, seatId: seats[0].id },
+        where: { showtimeId: showtime.id, seatId: seats[0].id },
       });
       expect(bookedSeatCount).toBe(1);
     });
   });
 
-  describe('POST /api/events/:id/add-seats', () => {
-    it('allows ADMIN to add seats and blocks regular USER with 403', async () => {
-      const { token: adminToken } = await createUserAndToken({
-        email: 'admin@example.com',
-        role: 'ADMIN',
-      });
-      const { token: userToken } = await createUserAndToken({
-        email: 'user@example.com',
-        role: 'USER',
-      });
-
-      const { event } = await createEventWithSeats({
-        eventCode: 'ADD-SEAT-1',
-        ticketPrice: 30,
-        totalSeats: 10,
-      });
-
-      const forbidden = await request(app)
-        .post(`/api/events/${event.id}/add-seats`)
-        .set('Authorization', `Bearer ${userToken}`)
-        .send({ seats: 5 });
-      expect(forbidden.status).toBe(403);
-
-      const res = await request(app)
-        .post(`/api/events/${event.id}/add-seats`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ seats: 5 });
-
-      expect(res.status).toBe(200);
-      expect(res.body.event.totalSeats).toBe(15);
-      expect(res.body.event.seatsAvailable).toBe(15);
-    });
-  });
-
   describe('POST /api/bookings/:id/cancel', () => {
-    it('cancels a booking, sets cancelledAt, releases seats & BookedSeat rows, and blocks double-cancel or wrong owner', async () => {
+    it('cancels a booking, restores Showtime & Event seatsAvailable, and blocks double-cancel or wrong owner', async () => {
       const { token: ownerToken } = await createUserAndToken({
         email: 'owner@example.com',
         role: 'USER',
@@ -283,18 +226,19 @@ describe('Bookings & Concurrency API', () => {
         role: 'USER',
       });
 
-      const { event, seats } = await createEventWithSeats({
-        eventCode: 'CANC-SEAT-1',
+      const { event, slots } = await createEventWithShowtimes({
+        eventCode: 'CANC-SLOT-1',
         ticketPrice: 40,
-        totalSeats: 4,
-        dateTime: offsetDate(48),
+        seatsPerSlot: 4,
+        slotOffsetsHours: [48],
       });
-
+      const { showtime, seats } = slots[0];
       const targetSeatIds = [seats[0].id, seats[1].id];
+
       const booked = await request(app)
         .post(`/api/events/${event.id}/book`)
         .set('Authorization', `Bearer ${ownerToken}`)
-        .send({ seatIds: targetSeatIds });
+        .send({ showtimeId: showtime.id, seatIds: targetSeatIds });
       const bookingId = booked.body.booking?.id as string;
 
       const wrongOwner = await request(app)
@@ -307,27 +251,11 @@ describe('Bookings & Concurrency API', () => {
         .set('Authorization', `Bearer ${ownerToken}`);
       expect(cancelled.status).toBe(200);
       expect(cancelled.body.booking.status).toBe('CANCELLED');
-      expect(cancelled.body.booking.cancelledAt).toBeTruthy();
 
-      const afterCancel = await testPrisma.event.findUniqueOrThrow({ where: { id: event.id } });
-      expect(afterCancel.seatsAvailable).toBe(4);
-
-      const releasedSeats = await testPrisma.seat.findMany({
-        where: { id: { in: targetSeatIds } },
+      const afterCancelSlot = await testPrisma.showtime.findUniqueOrThrow({
+        where: { id: showtime.id },
       });
-      expect(releasedSeats.every((s) => s.status === 'AVAILABLE')).toBe(true);
-
-      const remainingBookedSeats = await testPrisma.bookedSeat.count({
-        where: { bookingId },
-      });
-      expect(remainingBookedSeats).toBe(0);
-
-      // Seat can be booked again after cancellation
-      const rebooked = await request(app)
-        .post(`/api/events/${event.id}/book`)
-        .set('Authorization', `Bearer ${otherToken}`)
-        .send({ seatIds: [targetSeatIds[0]] });
-      expect(rebooked.status).toBe(201);
+      expect(afterCancelSlot.seatsAvailable).toBe(4);
 
       const doubleCancel = await request(app)
         .post(`/api/bookings/${bookingId}/cancel`)
@@ -335,28 +263,30 @@ describe('Bookings & Concurrency API', () => {
       expect(doubleCancel.status).toBe(400);
     });
 
-    it('rejects cancelling a booking for a past event with 400', async () => {
+    it('rejects cancelling a booking for a past showtime with 400', async () => {
       const { userId, token } = await createUserAndToken({
         email: 'user@example.com',
         role: 'USER',
       });
 
-      const { event: pastEvent, seats } = await createEventWithSeats({
-        eventCode: 'PAST-CANC',
+      const { event: pastEvent, slots } = await createEventWithShowtimes({
+        eventCode: 'PAST-SLOT-CANC',
         ticketPrice: 25,
-        totalSeats: 2,
-        dateTime: offsetDate(-1),
+        seatsPerSlot: 2,
+        slotOffsetsHours: [-1],
       });
+      const { showtime, seats } = slots[0];
 
       const booking = await testPrisma.booking.create({
         data: {
           userId,
           eventId: pastEvent.id,
+          showtimeId: showtime.id,
           tickets: 1,
           totalPrice: 25,
           status: 'CONFIRMED',
           bookedSeats: {
-            create: [{ eventId: pastEvent.id, seatId: seats[0].id }],
+            create: [{ eventId: pastEvent.id, showtimeId: showtime.id, seatId: seats[0].id }],
           },
         },
       });

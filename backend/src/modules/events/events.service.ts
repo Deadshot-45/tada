@@ -38,7 +38,61 @@ const eventInclude = {
   images: {
     orderBy: [{ isCover: 'desc' as const }, { createdAt: 'asc' as const }],
   },
+  showtimeSlots: {
+    orderBy: { dateTime: 'asc' as const },
+  },
 };
+
+function parseTimeOnDate(baseDate: Date, timeStr: string): Date {
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  const d = new Date(baseDate);
+  if (!match) return d;
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toUpperCase();
+  if (meridiem === 'PM' && hours < 12) hours += 12;
+  if (meridiem === 'AM' && hours === 12) hours = 0;
+  d.setUTCHours(hours, minutes, 0, 0);
+  return d;
+}
+
+function resolveShowtimeInputs(
+  input: CreateEventInput,
+): Array<{ dateTime: Date; label: string | null }> {
+  if (input.showtimeSlots && input.showtimeSlots.length > 0) {
+    return input.showtimeSlots.map((slot) => ({
+      dateTime: slot.dateTime,
+      label: slot.label ?? null,
+    }));
+  }
+
+  if (input.showtimes && input.showtimes.length > 0) {
+    const start = new Date(input.startDate ?? input.dateTime);
+    const end = new Date(input.endDate ?? start);
+    start.setUTCHours(0, 0, 0, 0);
+    end.setUTCHours(0, 0, 0, 0);
+
+    const slots: Array<{ dateTime: Date; label: string | null }> = [];
+    const seen = new Set<string>();
+    const cursor = new Date(start);
+    let guard = 0;
+    while (cursor <= end && guard < 31) {
+      for (const slot of input.showtimes) {
+        const dt = parseTimeOnDate(cursor, slot.time);
+        const key = dt.toISOString();
+        if (!seen.has(key)) {
+          seen.add(key);
+          slots.push({ dateTime: dt, label: `${slot.time} (${slot.format})` });
+        }
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      guard += 1;
+    }
+    if (slots.length > 0) return slots;
+  }
+
+  return [{ dateTime: input.dateTime, label: null }];
+}
 
 type EventWithImages = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
 
@@ -87,34 +141,56 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
   const imagesToCreate = normalizeInputImages(input.imageUrl, input.images);
   const eventCode = input.eventCode?.trim() || generateEventCode(input.category, input.dateTime);
   const summary = resolveSeatSummary(input.totalSeats, input.ticketPrice, input.seatTiers);
-
+  const resolvedSlots = resolveShowtimeInputs(input);
   const seatDefinitions = buildSeatDefinitions(summary.totalSeats, 0, input.seatTiers);
 
   try {
-    const created = await prisma.event.create({
-      data: {
-        eventCode,
-        name: input.name,
-        description: input.description ?? null,
-        venue: input.venue,
-        category: input.category,
-        dateTime: input.dateTime,
-        ticketPrice: summary.ticketPrice,
-        totalSeats: summary.totalSeats,
-        seatsAvailable: summary.totalSeats,
-        ...(input.seatTiers ? { seatTiers: input.seatTiers } : {}),
-        ...(input.showtimes ? { showtimes: input.showtimes } : {}),
-        ...(imagesToCreate.length > 0
-          ? { images: { create: imagesToCreate } }
-          : {}),
-        seats: {
-          createMany: {
-            data: seatDefinitions,
-          },
+    const created = await prisma.$transaction(async (tx) => {
+      const event = await tx.event.create({
+        data: {
+          eventCode,
+          name: input.name,
+          description: input.description ?? null,
+          venue: input.venue,
+          category: input.category,
+          dateTime: input.dateTime,
+          startDate: input.startDate ?? null,
+          endDate: input.endDate ?? null,
+          ticketPrice: summary.ticketPrice,
+          totalSeats: summary.totalSeats,
+          seatsAvailable: summary.totalSeats * resolvedSlots.length,
+          ...(input.seatTiers ? { seatTiers: input.seatTiers } : {}),
+          ...(input.showtimes ? { showtimes: input.showtimes } : {}),
+          ...(imagesToCreate.length > 0
+            ? { images: { create: imagesToCreate } }
+            : {}),
         },
-      },
-      include: eventInclude,
+      });
+
+      for (const slot of resolvedSlots) {
+        const showtime = await tx.showtime.create({
+          data: {
+            eventId: event.id,
+            dateTime: slot.dateTime,
+            label: slot.label,
+            seatsAvailable: summary.totalSeats,
+          },
+        });
+        await tx.seat.createMany({
+          data: seatDefinitions.map((s) => ({
+            ...s,
+            eventId: event.id,
+            showtimeId: showtime.id,
+          })),
+        });
+      }
+
+      return tx.event.findUniqueOrThrow({
+        where: { id: event.id },
+        include: eventInclude,
+      });
     });
+
     return serializeEvent(created);
   } catch (err) {
     mapPrismaEventError(err);

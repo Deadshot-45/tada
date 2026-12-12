@@ -21,6 +21,13 @@ export const seatTierSchema = z.object({
 
 export type SeatTierInput = z.infer<typeof seatTierSchema>;
 
+export const showtimeInputSchema = z.object({
+  dateTime: z.coerce.date(),
+  label: z.string().trim().min(1).max(60).optional(),
+});
+
+export type ShowtimeInput = z.infer<typeof showtimeInputSchema>;
+
 export const createEventSchema = z.object({
   eventCode: z.string().trim().min(1).max(50).optional(),
   name: z.string().trim().min(1, 'Name is required').max(150),
@@ -30,10 +37,13 @@ export const createEventSchema = z.object({
   imageUrl: z.string().trim().max(2_000_000).optional(),
   images: z.array(eventImageInputSchema).optional(),
   dateTime: z.coerce.date(),
+  startDate: z.coerce.date().optional(),
+  endDate: z.coerce.date().optional(),
   ticketPrice: z.coerce.number().nonnegative('Ticket price must be non-negative'),
   totalSeats: z.coerce.number().int('Total seats must be an integer').positive('Total seats must be positive'),
   seatTiers: z.array(seatTierSchema).min(1).optional(),
   showtimes: z.array(showtimeSlotSchema).min(1).optional(),
+  showtimeSlots: z.array(showtimeInputSchema).min(1).optional(),
 });
 
 export const updateEventSchema = z
@@ -46,6 +56,8 @@ export const updateEventSchema = z
     imageUrl: z.string().trim().max(2_000_000).optional(),
     images: z.array(eventImageInputSchema).optional(),
     dateTime: z.coerce.date().optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
     ticketPrice: z.coerce.number().nonnegative().optional(),
     seatTiers: z.array(seatTierSchema).min(1).optional(),
     showtimes: z.array(showtimeSlotSchema).min(1).optional(),

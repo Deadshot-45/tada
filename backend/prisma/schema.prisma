@@ -54,11 +54,14 @@ model Event {
   category       String
   images         Image[]
   dateTime       DateTime
+  startDate      DateTime?
+  endDate        DateTime?
   ticketPrice    Decimal   @db.Decimal(10, 2)
   totalSeats     Int
   seatsAvailable Int
   seatTiers      Json?
   showtimes      Json?
+  showtimeSlots  Showtime[]
   bookings       Booking[]
   seats          Seat[]
   bookedSeats    BookedSeat[]
@@ -73,7 +76,7 @@ model Showtime {
   id             String       @id @default(cuid())
   eventId        String
   dateTime       DateTime
-  label          String?
+  label          String?      // e.g. "Matinee", "Evening Show", or null
   seatsAvailable Int
   event          Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   seats          Seat[]
@@ -89,6 +92,7 @@ model Showtime {
 model Seat {
   id            String       @id @default(cuid())
   eventId       String
+  showtimeId    String
   rowLabel      String
   seatNumber    Int
   price         Decimal?     @db.Decimal(10, 2)
@@ -96,12 +100,14 @@ model Seat {
   heldByUserId  String?
   holdExpiresAt DateTime?
   event         Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  showtime      Showtime     @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
   heldByUser    User?        @relation(fields: [heldByUserId], references: [id], onDelete: SetNull)
   bookedSeats   BookedSeat[]
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
-  @@unique([eventId, rowLabel, seatNumber])
+  @@unique([showtimeId, rowLabel, seatNumber])
+  @@index([showtimeId, status])
   @@index([eventId, status])
 }
 
@@ -109,6 +115,7 @@ model Booking {
   id          String        @id @default(cuid())
   userId      String
   eventId     String
+  showtimeId  String
   tickets     Int           @default(0)
   totalPrice  Decimal       @db.Decimal(10, 2)
   status      BookingStatus @default(CONFIRMED)
@@ -116,25 +123,29 @@ model Booking {
   cancelledAt DateTime?
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  showtime    Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
   bookedSeats BookedSeat[]
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   @@index([userId])
   @@index([eventId])
+  @@index([showtimeId])
 }
 
 model BookedSeat {
-  id        String   @id @default(cuid())
-  bookingId String
-  eventId   String
-  seatId    String
-  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  seat      Seat     @relation(fields: [seatId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  bookingId  String
+  eventId    String
+  showtimeId String
+  seatId     String
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  showtime   Showtime @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+  seat       Seat     @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
 
-  @@unique([eventId, seatId])
+  @@unique([showtimeId, seatId])
   @@index([bookingId])
 }
 

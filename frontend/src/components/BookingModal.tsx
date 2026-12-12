@@ -24,20 +24,23 @@ export function BookingModal({ event, onClose }: BookingModalProps) {
   const { user } = useAuth();
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const showtimeId = event.showtimeSlots?.[0]?.id ?? '';
 
-  const { data: seats = [] } = useQuery({
-    queryKey: ['events', 'seats', event.id],
-    queryFn: () => fetchEventSeats(event.id),
+  const { data: seatsPayload } = useQuery({
+    queryKey: ['events', 'seats', event.id, showtimeId],
+    queryFn: () => fetchEventSeats(event.id, showtimeId),
+    enabled: Boolean(showtimeId),
   });
+  const seats = seatsPayload?.seats ?? [];
 
   const mutation = useMutation({
     mutationFn: async (seatIds: string[]) => {
-      await holdSeatsApi(event.id, seatIds);
-      return bookTicketsApi(event.id, seatIds);
+      await holdSeatsApi(event.id, showtimeId, seatIds);
+      return bookTicketsApi(event.id, showtimeId, seatIds);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['events'] });
-      await queryClient.invalidateQueries({ queryKey: ['events', 'seats', event.id] });
+      await queryClient.invalidateQueries({ queryKey: ['events', 'seats', event.id, showtimeId] });
       await queryClient.invalidateQueries({ queryKey: ['bookings'] });
       onClose();
     },

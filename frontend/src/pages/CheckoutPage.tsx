@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { getCategoryVisual, type ShowtimeSlot } from '../lib/eventVisuals';
 
 export interface CheckoutLocationState {
+  showtimeId?: string;
   selectedSeats: string[];
   selectedSeatLabels?: string[];
   holdExpiresAt?: string | null;
@@ -59,7 +60,8 @@ export function CheckoutPage() {
   });
 
   const bookMutation = useMutation({
-    mutationFn: (seatIds: string[]) => bookTicketsApi(id!, seatIds),
+    mutationFn: ({ showtimeId, seatIds }: { showtimeId: string; seatIds: string[] }) =>
+      bookTicketsApi(id!, showtimeId, seatIds),
     onSuccess: async (booking) => {
       setConfirmedTotal(Number(booking.totalPrice).toFixed(2));
       await queryClient.invalidateQueries({ queryKey: ['events'] });
@@ -119,6 +121,7 @@ export function CheckoutPage() {
   }
 
   const {
+    showtimeId,
     selectedSeats,
     selectedSeatLabels,
     selectedTierName,
@@ -137,7 +140,8 @@ export function CheckoutPage() {
       navigate('/login');
       return;
     }
-    bookMutation.mutate(selectedSeats);
+    const targetShowtimeId = showtimeId ?? event.showtimeSlots?.[0]?.id ?? '';
+    bookMutation.mutate({ showtimeId: targetShowtimeId, seatIds: selectedSeats });
   };
 
   return (
