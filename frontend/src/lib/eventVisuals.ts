@@ -89,3 +89,36 @@ export function formatOnwardsPrice(price: string | number): string {
   if (Number.isNaN(num)) return '$0 onwards';
   return Number.isInteger(num) ? `$${num} onwards` : `$${num.toFixed(2)} onwards`;
 }
+
+const CATEGORY_LANGUAGES: Record<string, string[]> = {
+  MOVIE: ['English', 'Hindi', 'Tamil', 'Telugu'],
+  THEATRE: ['English', 'Hindi'],
+  CONCERT: ['English', 'Hindi'],
+  CONFERENCE: ['English'],
+  TECH: ['English'],
+  SPORTS: ['English'],
+};
+
+export function getEventLanguages(category: string): string[] {
+  return CATEGORY_LANGUAGES[category.toUpperCase()] ?? ['English', 'Hindi'];
+}
+
+export interface ShowtimeSlot {
+  id: string;
+  time: string;
+  period: 'Morning' | 'Afternoon' | 'Evening';
+  format: '2D' | '3D' | 'Standard';
+}
+
+export function getEventShowtimes(category: string): ShowtimeSlot[] {
+  const isScreen = ['MOVIE', 'THEATRE'].includes(category.toUpperCase());
+  const fmt = isScreen ? '3D' : 'Standard';
+  return [
+    { id: '10am', time: '10:00 AM', period: 'Morning', format: isScreen ? '2D' : 'Standard' },
+    { id: '1pm', time: '01:00 PM', period: 'Afternoon', format: fmt },
+    { id: '4pm', time: '04:00 PM', period: 'Afternoon', format: isScreen ? '2D' : 'Standard' },
+    { id: '7pm', time: '07:00 PM', period: 'Evening', format: fmt },
+    { id: '10pm', time: '10:00 PM', period: 'Evening', format: fmt },
+  ];
+}
+

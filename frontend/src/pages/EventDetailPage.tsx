@@ -1,19 +1,17 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Calendar,
-  CheckCircle2,
+  ChevronDown,
   Crown,
   Gem,
   Images,
+  Languages,
   MapPin,
-  Minus,
-  Plus,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError } from '../api/client';
-import { bookTicketsApi, fetchEventById } from '../api/events';
+import { fetchEventById } from '../api/events';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import {
@@ -27,34 +25,22 @@ import {
   formatOnwardsPrice,
   formatShortEventDate,
   getCategoryVisual,
+  getEventLanguages,
 } from '../lib/eventVisuals';
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
-  const [tickets, setTickets] = useState(1);
-  const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [languagePromptOpen, setLanguagePromptOpen] = useState(false);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const { data: event, isLoading, error } = useQuery({
     queryKey: ['events', 'detail', id],
     queryFn: () => fetchEventById(id!),
     enabled: Boolean(id),
-  });
-
-  const bookMutation = useMutation({
-    mutationFn: (count: number) => bookTicketsApi(id!, count),
-    onSuccess: async (booking) => {
-      setBookingSuccess(
-        `Confirmed ${booking.tickets} ticket${booking.tickets > 1 ? 's' : ''} ($${Number(booking.totalPrice).toFixed(2)}).`,
-      );
-      setTickets(1);
-      await queryClient.invalidateQueries({ queryKey: ['events'] });
-      await queryClient.invalidateQueries({ queryKey: ['bookings'] });
-    },
   });
 
   if (isLoading) {
@@ -78,21 +64,41 @@ export function EventDetailPage() {
   }
 
   const visual = getCategoryVisual(event.category);
+  const languages = getEventLanguages(event.category);
   const isPast = new Date(event.dateTime) <= new Date();
   const soldOut = event.seatsAvailable <= 0;
-  const maxTickets = Math.max(1, event.seatsAvailable);
   const unitPrice = Number(event.ticketPrice);
-  const totalPreview = Number.isFinite(unitPrice * tickets)
-    ? (unitPrice * tickets).toFixed(2)
-    : '0.00';
 
-  const handleBookSubmit = (): void => {
+  const faqs = [
+    {
+      q: `When is ${event.name} taking place?`,
+      a: `${event.name} is scheduled for ${formatShortEventDate(event.dateTime)} at ${event.venue}.`,
+    },
+    {
+      q: `What languages is ${event.name} available in?`,
+      a: `Available in ${languages.join(', ')}.`,
+    },
+    {
+      q: 'Can I cancel my booking later?',
+      a: 'Yes, confirmed bookings can be cancelled any time before the event start time from My Bookings, and seats are restored automatically.',
+    },
+  ];
+
+  const handleBookClick = (): void => {
     if (!user) {
       navigate('/login');
       return;
     }
-    setBookingSuccess(null);
-    bookMutation.mutate(tickets);
+    if (languages.length > 1) {
+      setLanguagePromptOpen(true);
+      return;
+    }
+    navigate(`/events/${event.id}/book?lang=${encodeURIComponent(languages[0])}`);
+  };
+
+  const handleSelectLanguage = (lang: string): void => {
+    setLanguagePromptOpen(false);
+    navigate(`/events/${event.id}/book?lang=${encodeURIComponent(lang)}`);
   };
 
   return (
@@ -111,10 +117,15 @@ export function EventDetailPage() {
         </h1>
         <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
           {formatShortEventDate(event.dateTime)}
+          {languages.length > 1 && (
+            <span className="ml-2 text-muted-foreground">
+              · {languages[0]} +{languages.length - 1} more
+            </span>
+          )}
         </p>
       </div>
 
-      {/* Unified Rounded Hero + 2x2 Collage (Reference Screenshot) */}
+      {/* Unified Rounded Hero + 2x2 Collage */}
       <div className="grid gap-2 overflow-hidden rounded-2xl md:grid-cols-[1.45fr_1fr]">
         <div
           className={`flex min-h-[260px] flex-col justify-between bg-gradient-to-br ${visual.gradient} p-6 text-white sm:min-h-[340px]`}
@@ -147,8 +158,8 @@ export function EventDetailPage() {
             </p>
           </div>
           <div className="flex flex-col justify-between bg-gradient-to-br from-zinc-800 to-zinc-950 p-4 text-white">
-            <span className="text-[11px] font-medium text-white/70 uppercase">Pass Price</span>
-            <p className="font-display text-2xl font-bold">${unitPrice.toFixed(2)}</p>
+            <span className="text-[11px] font-medium text-white/70 uppercase">Languages</span>
+            <p className="text-sm font-semibold">{languages.join(', ')}</p>
           </div>
           <div className="relative flex flex-col justify-between bg-gradient-to-br from-purple-900 to-slate-950 p-4 text-white">
             <span className="text-[11px] font-medium text-white/70 uppercase">Gallery</span>
@@ -164,7 +175,7 @@ export function EventDetailPage() {
         </div>
       </div>
 
-      {/* Two-Column Body + Sticky Inline Booking Sidebar */}
+      {/* Two-Column Body + Sticky Booking Sidebar */}
       <div className="grid items-start gap-8 lg:grid-cols-[1.45fr_0.95fr]">
         <div className="space-y-8">
           <section className="space-y-3">
@@ -198,97 +209,61 @@ export function EventDetailPage() {
               </div>
             </div>
           </section>
+
+          {/* Frequently Asked Questions (Reference Image 3) */}
+          <section className="space-y-4">
+            <h2 className="font-display text-xl font-bold text-foreground">
+              Frequently Asked Questions
+            </h2>
+            <div className="divide-y divide-border rounded-2xl border border-border bg-card">
+              {faqs.map((item, idx) => {
+                const isOpen = openFaqIndex === idx;
+                return (
+                  <div key={item.q} className="px-5 py-4">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 text-left text-sm font-semibold text-foreground"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.a}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
 
-        {/* Sticky Inline Booking Card */}
+        {/* Sticky Booking & Venue Sidebar */}
         <aside className="space-y-4 lg:sticky lg:top-20">
-          <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="font-display text-xl font-bold text-foreground">
-                  {formatOnwardsPrice(event.ticketPrice)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {isPast
-                    ? 'Event has ended'
-                    : soldOut
-                      ? 'Sold out'
-                      : `${event.seatsAvailable} seats available`}
-                </p>
-              </div>
-
-              {!isPast && !soldOut && (
-                <div className="flex items-center gap-2 rounded-full border border-border bg-muted/40 px-2 py-1">
-                  <button
-                    type="button"
-                    aria-label="Decrease tickets"
-                    disabled={tickets <= 1 || bookMutation.isPending}
-                    onClick={() => setTickets((t) => Math.max(1, t - 1))}
-                    className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-background disabled:opacity-40"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-sm font-semibold">{tickets}</span>
-                  <button
-                    type="button"
-                    aria-label="Increase tickets"
-                    disabled={tickets >= maxTickets || bookMutation.isPending}
-                    onClick={() => setTickets((t) => Math.min(maxTickets, t + 1))}
-                    className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-background disabled:opacity-40"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <div>
+              <p className="font-display text-xl font-bold text-foreground">
+                {formatOnwardsPrice(event.ticketPrice)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {isPast
+                  ? 'Event has ended'
+                  : soldOut
+                    ? 'Sold out'
+                    : `${event.seatsAvailable} seats available`}
+              </p>
             </div>
-
-            {!isPast && !soldOut && (
-              <div className="flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">
-                  Total ({tickets} ticket{tickets > 1 ? 's' : ''})
-                </span>
-                <span className="font-semibold text-foreground">${totalPreview}</span>
-              </div>
-            )}
-
-            {bookMutation.error && (
-              <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
-                {bookMutation.error instanceof ApiError
-                  ? bookMutation.error.message
-                  : 'Booking failed. Please try again.'}
-              </div>
-            )}
-
-            {bookingSuccess && (
-              <div
-                role="status"
-                className="flex items-center justify-between gap-2 rounded-lg bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-300"
-              >
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  {bookingSuccess}
-                </span>
-                <Link to="/bookings" className="underline underline-offset-2">
-                  View
-                </Link>
-              </div>
-            )}
-
             <Button
               size="lg"
-              disabled={isPast || soldOut || bookMutation.isPending}
-              onClick={handleBookSubmit}
-              className="w-full rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+              disabled={isPast || soldOut}
+              onClick={handleBookClick}
+              className="rounded-full bg-zinc-900 px-6 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
-              {isPast
-                ? 'Event Ended'
-                : soldOut
-                  ? 'Sold Out'
-                  : bookMutation.isPending
-                    ? 'Booking...'
-                    : user
-                      ? 'Book tickets'
-                      : 'Sign in to book'}
+              {isPast ? 'Ended' : soldOut ? 'Sold out' : user ? 'Book tickets' : 'Sign in to book'}
             </Button>
           </div>
 
@@ -315,6 +290,35 @@ export function EventDetailPage() {
         </aside>
       </div>
 
+      {/* Multi-Language Prompt Dialog (Asked when event supports multiple languages) */}
+      <Dialog open={languagePromptOpen} onOpenChange={setLanguagePromptOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Languages className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+              Select Language
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {event.name} is available in multiple languages. Choose your preferred language to view
+            showtimes and book tickets.
+          </p>
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
+            {languages.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => handleSelectLanguage(lang)}
+                className="rounded-xl border border-border bg-background px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-indigo-500 hover:bg-indigo-500/10"
+              >
+                {lang}
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Photo Gallery Preview Dialog */}
       <Dialog open={galleryOpen} onOpenChange={setGalleryOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -329,8 +333,8 @@ export function EventDetailPage() {
               <p className="mt-1 text-xs text-white/80">{event.venue}</p>
             </div>
             <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
-              <p className="text-xs text-muted-foreground">Schedule</p>
-              <p className="mt-1 font-medium">{formatShortEventDate(event.dateTime)}</p>
+              <p className="text-xs text-muted-foreground">Pass Price</p>
+              <p className="mt-1 font-medium">${unitPrice.toFixed(2)}</p>
             </div>
             <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
               <p className="text-xs text-muted-foreground">Capacity</p>
