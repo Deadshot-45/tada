@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { getAuthCookieOptions } from '../src/middleware/auth.js';
 import { registerSchema } from '../src/modules/auth/auth.schema.js';
 import { createEventSchema, isSafeImageUrl } from '../src/modules/events/events.schema.js';
 
@@ -120,6 +121,33 @@ describe('Security Controls', () => {
         delete process.env.JWT_SECRET;
       } else {
         process.env.JWT_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it('uses SameSite=None with Secure in production and SameSite=Lax otherwise', () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      expect(getAuthCookieOptions()).toMatchObject({
+        httpOnly: true,
+        secure: true,
+        sameSite: 'none',
+        path: '/',
+      });
+
+      process.env.NODE_ENV = 'test';
+      expect(getAuthCookieOptions()).toMatchObject({
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        path: '/',
+      });
+    } finally {
+      if (prevNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = prevNodeEnv;
       }
     }
   });
