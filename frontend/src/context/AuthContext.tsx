@@ -1,15 +1,14 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import {
+  apiFetch,
   clearStoredAuth,
-  getStoredToken,
   getStoredUserJson,
-  setStoredAuth,
+  setStoredUser,
 } from '../api/client';
 import type { AuthResponse, User } from '../types/api';
 
 interface AuthContextValue {
   user: User | null;
-  token: string | null;
   setAuth: (auth: AuthResponse) => void;
   logout: () => void;
 }
@@ -27,23 +26,21 @@ function parseStoredUser(): User | null {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [user, setUser] = useState<User | null>(() => parseStoredUser());
 
   const setAuth = (auth: AuthResponse): void => {
-    setStoredAuth(auth.token, JSON.stringify(auth.user));
-    setToken(auth.token);
+    setStoredUser(JSON.stringify(auth.user));
     setUser(auth.user);
   };
 
   const logout = (): void => {
     clearStoredAuth();
-    setToken(null);
     setUser(null);
+    void apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, setAuth, logout }}>
+    <AuthContext.Provider value={{ user, setAuth, logout }}>
       {children}
     </AuthContext.Provider>
   );

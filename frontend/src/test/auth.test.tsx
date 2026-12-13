@@ -44,8 +44,9 @@ describe('Auth & Role Navigation', () => {
     await userEvent.click(screen.getByRole('button', { name: /Sign In/i }));
 
     await waitFor(() => {
-      expect(localStorage.getItem('tada_auth_token')).toBe('jwt-admin');
+      expect(localStorage.getItem('tada_auth_user')).toContain('admin@tada.dev');
     });
+    expect(localStorage.getItem('tada_auth_token')).toBeNull();
     expect(screen.getByRole('link', { name: /Admin/i })).toBeInTheDocument();
   });
 
@@ -97,7 +98,7 @@ describe('Auth & Role Navigation', () => {
   });
 
   it('opens a confirmation dialog before signing out and only logs out when confirmed', async () => {
-    localStorage.setItem('tada_auth_token', 'jwt-user');
+    vi.mocked(clientApi.apiFetch).mockResolvedValue({ message: 'Logged out' });
     localStorage.setItem(
       'tada_auth_user',
       JSON.stringify({ id: 'u-1', name: 'Bob', email: 'bob@tada.dev', role: 'USER' }),
@@ -109,15 +110,16 @@ describe('Auth & Role Navigation', () => {
     await userEvent.click(signOutButtons[0]);
 
     expect(await screen.findByText(/Sign out of Tada\?/i)).toBeInTheDocument();
-    expect(localStorage.getItem('tada_auth_token')).toBe('jwt-user');
+    expect(localStorage.getItem('tada_auth_user')).toContain('bob@tada.dev');
 
     await userEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
-    expect(localStorage.getItem('tada_auth_token')).toBe('jwt-user');
+    expect(localStorage.getItem('tada_auth_user')).toContain('bob@tada.dev');
 
     await userEvent.click(screen.getAllByRole('button', { name: /^Sign out$/i })[0]);
     const confirmBtn = await screen.findByRole('button', { name: /Confirm sign out/i });
     await userEvent.click(confirmBtn);
 
-    expect(localStorage.getItem('tada_auth_token')).toBeNull();
+    expect(localStorage.getItem('tada_auth_user')).toBeNull();
+    expect(clientApi.apiFetch).toHaveBeenCalledWith('/auth/logout', { method: 'POST' });
   });
 });

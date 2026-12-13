@@ -22,7 +22,7 @@ function signToken(user: AuthUser): string {
       role: user.role,
     },
     getJwtSecret(),
-    { expiresIn },
+    { algorithm: 'HS256', expiresIn },
   );
 }
 
