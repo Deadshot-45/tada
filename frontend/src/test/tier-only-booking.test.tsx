@@ -111,13 +111,13 @@ describe("TIER_ONLY Booking Flow", () => {
       { initialEntries: ["/events/evt-conc-1/book"] },
     );
 
-    expect(await screen.findByText("Front")).toBeInTheDocument();
+    const frontTierBtn = await screen.findByRole("button", { name: /^Front,/i });
+    expect(frontTierBtn).toBeInTheDocument();
     expect(screen.getByText(/12 left/i)).toBeInTheDocument();
 
-    const backTierBtn = screen.getByRole("button", { name: /Back/i });
+    const backTierBtn = screen.getByRole("button", { name: /^Back,/i });
     expect(backTierBtn).toBeDisabled();
 
-    const frontTierBtn = screen.getByRole("button", { name: /Front/i });
     await userEvent.click(frontTierBtn);
 
     const qtyInput = screen.getByLabelText(/Ticket quantity/i);

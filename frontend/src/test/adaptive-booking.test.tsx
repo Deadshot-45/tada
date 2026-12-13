@@ -69,6 +69,7 @@ const renderEventDetailPage = (): void => {
   renderWithProviders(
     <Routes>
       <Route path="/events/:id" element={<EventDetailPage />} />
+      <Route path="/events/:id/book" element={<EventBookingPage />} />
     </Routes>,
     { initialEntries: ["/events/evt-adaptive"] },
   );
@@ -286,7 +287,8 @@ describe("adaptive event booking", () => {
     ).toBeInTheDocument();
   });
 
-  it("presents tier pass options directly from the event URL", async () => {
+  it("navigates from event details to /events/:id/book to choose ticket tiers", async () => {
+    userToken();
     const showtime: ShowtimeRecord = {
       id: "tier-slot",
       eventId: baseEvent.id,
@@ -353,6 +355,17 @@ describe("adaptive event booking", () => {
       ],
     } as never);
     renderEventDetailPage();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Adaptive Event" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Choose your ticket tier" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /Book tickets/i }),
+    );
 
     expect(
       await screen.findByRole("heading", { name: "Choose your ticket tier" }),

@@ -202,7 +202,9 @@ export function TheaterSeatMap({
         grouped.set(r.tierName, { price: r.price, rows: [r] });
       }
     }
-    return Array.from(grouped.entries()).sort((a, b) => b[1].price - a[1].price);
+    return Array.from(grouped.entries()).sort(
+      (a, b) => b[1].price - a[1].price,
+    );
   }, [rows]);
 
   const seatLimit =
@@ -427,10 +429,14 @@ export function TheaterSeatMap({
 
   const screenLegend = (
     <div className="space-y-3">
-      <div className="mx-auto max-w-md border-t-2 border-indigo-500/50 pt-1.5 text-center">
-        <span className="text-[10px] font-semibold tracking-[0.25em] text-indigo-600 uppercase dark:text-indigo-400">
-          Screen This Way
-        </span>
+      {/* Focal Stage / Arena Arc */}
+      <div className="mb-5 flex flex-col items-center">
+        <div className="relative flex h-11 w-[78%] items-center justify-center rounded-b-[999px] border-x border-t border-indigo-500/40 bg-gradient-to-b from-indigo-500/15 via-indigo-500/10 to-indigo-500/5 shadow-inner">
+          <span className="text-[11px] font-bold tracking-[0.22em] text-indigo-700 uppercase dark:text-indigo-300">
+            Screen This Way
+          </span>
+        </div>
+        <div className="mt-1 h-1 w-[62%] rounded-full bg-gradient-to-r from-transparent via-indigo-500/35 to-transparent" />
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground sm:gap-5 sm:text-xs">

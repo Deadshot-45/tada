@@ -23,6 +23,7 @@ import {
 import { useAuth } from "../../../context/AuthContext";
 import { ImageWithTicketLoader } from "../../../components/ImageWithTicketLoader";
 import { TheaterSeatMap } from "../../../components/TheaterSeatMap";
+import { TierPlacementPreview } from "../../../features/booking/TierPlacementPreview";
 import { Button } from "../../../components/ui/button";
 import {
   Select,
@@ -497,270 +498,296 @@ export function EventBookingPage() {
     const tierTotal = (unitPrice * ticketQuantity).toFixed(2);
 
     return (
-      <div className="mx-auto max-w-4xl space-y-7 pb-14">
-        <header className="flex flex-wrap items-center gap-4 border-b border-border pb-5">
-          <Link
-            to="/events"
-            aria-label="Back to events"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-bold text-foreground">
-              {event.name}
-            </h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <MapPin className="h-3.5 w-3.5 shrink-0" /> {event.venue}
+      <div className="mx-auto w-full max-w-5xl space-y-7 py-6 pb-14">
+          <header className="flex flex-wrap items-center gap-4 border-b border-border pb-5">
+            <Link
+              to={`/events/${event.id}`}
+              aria-label="Back to event details"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-2xl font-bold text-foreground">
+                {event.name}
+              </h1>
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <MapPin className="h-3.5 w-3.5 shrink-0" /> {event.venue}
+              </p>
+            </div>
+            <p className="text-sm font-semibold text-foreground">
+              From ${Number(event.ticketPrice).toFixed(2)}
             </p>
-          </div>
-          <p className="text-sm font-semibold text-foreground">
-            From ${Number(event.ticketPrice).toFixed(2)}
-          </p>
-        </header>
+          </header>
 
-        {hasMultipleDates && (
-          <section aria-labelledby="tier-date-heading" className="space-y-3">
-            <h2
-              id="tier-date-heading"
-              className="font-semibold text-foreground"
-            >
-              Choose a date
-            </h2>
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {dateStrip.map((date) => {
-                const active = date.dateKey === activeDateKey;
-                return (
-                  <button
-                    key={date.dateKey}
-                    type="button"
-                    aria-label={`Select date ${date.dateLabel}`}
-                    aria-pressed={active}
-                    onClick={() => handleSelectDateKey(date.dateKey)}
-                    className={`flex min-w-20 flex-col items-center rounded-xl px-4 py-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "border border-border bg-card text-foreground hover:bg-muted"}`}
-                  >
-                    <span className="font-semibold">{date.weekday}</span>
-                    <span className="mt-0.5 text-xs opacity-80">
-                      {date.dayNum} {date.month}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        <section aria-labelledby="tier-time-heading" className="space-y-3">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-muted-foreground" />
-            <h2
-              id="tier-time-heading"
-              className="font-semibold text-foreground"
-            >
-              {hasMultipleDates ? "Choose a time" : "Showtime"}
-            </h2>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {availableTierSlots.map((slot) => {
-              const slotPast = new Date(slot.dateTime).getTime() <= Date.now();
-              const slotSeatsAvailable = getSlotAvailability(slot);
-              const slotSoldOut = slotSeatsAvailable <= 0;
-              const isSelected = effectiveShowtimeId === slot.id;
-              const unavailable = slotPast || slotSoldOut;
-              if (
-                availableTierSlots.length === 1 &&
-                isSelected &&
-                !unavailable
-              ) {
-                return (
-                  <span
-                    key={slot.id}
-                    className="inline-flex items-center gap-2 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-4 py-2 text-sm font-semibold text-indigo-800 dark:text-indigo-200"
-                  >
-                    {slot.time}
-                    <span className="text-xs font-normal">
-                      {slotSeatsAvailable} tickets left
-                    </span>
-                  </span>
-                );
-              }
-              return (
-                <button
-                  key={slot.id}
-                  type="button"
-                  disabled={unavailable}
-                  aria-pressed={isSelected}
-                  onClick={() => handleSelectShowtimeId(slot.id)}
-                  className={`rounded-xl border px-4 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 ${isSelected ? "border-indigo-600 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200" : "border-border bg-card text-foreground hover:border-foreground/50"}`}
-                >
-                  <span className="block text-sm font-semibold">
-                    {slot.time}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {slotPast
-                      ? "Ended"
-                      : slotSoldOut
-                        ? "Sold out"
-                        : `${slotSeatsAvailable} tickets left`}
-                  </span>
-                </button>
-              );
-            })}
-            {availableTierSlots.length === 0 && (
-              <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-                No upcoming showtimes are available for this date.
-              </p>
-            )}
-          </div>
-        </section>
-
-        {activeShowtime && !isPast && !soldOut && (
-          <section aria-labelledby="ticket-tier-heading" className="space-y-4">
-            <div>
+          {hasMultipleDates && (
+            <section aria-labelledby="tier-date-heading" className="space-y-3">
               <h2
-                id="ticket-tier-heading"
-                className="font-display text-xl font-bold text-foreground"
+                id="tier-date-heading"
+                className="font-semibold text-foreground"
               >
-                Choose your ticket tier
+                Choose a date
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Select a section, then set how many tickets you need.
-              </p>
-            </div>
-
-            {seatsPayload === undefined ? (
-              <div
-                role="status"
-                className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground"
-              >
-                Loading ticket tiers…
-              </div>
-            ) : tiers.length === 0 ? (
-              <div
-                role="alert"
-                className="rounded-xl border border-border bg-muted/40 p-5 text-sm text-muted-foreground"
-              >
-                No ticket tiers are available for this showtime.
-              </div>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {tiers.map((tier) => {
-                  const selected = selectedTierId === tier.id;
-                  const soldOutTier = tier.seatsAvailable <= 0;
-                  const tierDetails = event.seatTiers?.find(
-                    (detail) => detail.name === tier.name,
-                  );
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {dateStrip.map((date) => {
+                  const active = date.dateKey === activeDateKey;
                   return (
                     <button
-                      key={tier.id}
+                      key={date.dateKey}
                       type="button"
-                      disabled={soldOutTier}
-                      aria-pressed={selected}
-                      aria-label={`${tier.name}, $${Number(tier.price).toFixed(2)}, ${soldOutTier ? "sold out" : `${tier.seatsAvailable} left`}`}
-                      onClick={() => handleSelectTicketTier(tier)}
-                      className={`flex min-h-28 flex-col justify-between rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 ${selected ? "border-indigo-600 bg-indigo-500/10 ring-1 ring-indigo-600/30" : "border-border bg-card hover:border-foreground/50"}`}
+                      aria-label={`Select date ${date.dateLabel}`}
+                      aria-pressed={active}
+                      onClick={() => handleSelectDateKey(date.dateKey)}
+                      className={`flex min-w-20 flex-col items-center rounded-xl px-4 py-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "border border-border bg-card text-foreground hover:bg-muted"}`}
                     >
-                      <span className="font-semibold text-foreground">
-                        {tier.name}
-                      </span>
-                      {tierDetails?.description && (
-                        <span className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                          {tierDetails.description}
-                        </span>
-                      )}
-                      {tierDetails?.perks && tierDetails.perks.length > 0 && (
-                        <ul className="mt-2 list-inside list-disc space-y-0.5 text-xs text-muted-foreground">
-                          {tierDetails.perks.map((perk) => (
-                            <li key={perk}>{perk}</li>
-                          ))}
-                        </ul>
-                      )}
-                      <span className="mt-3 flex items-end justify-between gap-3">
-                        <span className="text-lg font-bold tabular-nums text-foreground">
-                          ${Number(tier.price).toFixed(2)}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {soldOutTier
-                            ? "Sold out"
-                            : `${tier.seatsAvailable} left`}
-                        </span>
+                      <span className="font-semibold">{date.weekday}</span>
+                      <span className="mt-0.5 text-xs opacity-80">
+                        {date.dayNum} {date.month}
                       </span>
                     </button>
                   );
                 })}
               </div>
-            )}
+            </section>
+          )}
 
-            {selectedTicketTier && (
-              <div className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                  <label htmlFor="ticket-quantity" className="space-y-1.5">
-                    <span className="block text-sm font-medium text-foreground">
-                      Ticket quantity
+          <section aria-labelledby="tier-time-heading" className="space-y-3">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-muted-foreground" />
+              <h2
+                id="tier-time-heading"
+                className="font-semibold text-foreground"
+              >
+                {hasMultipleDates ? "Choose a time" : "Showtime"}
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {availableTierSlots.map((slot) => {
+                const slotPast =
+                  new Date(slot.dateTime).getTime() <= Date.now();
+                const slotSeatsAvailable = getSlotAvailability(slot);
+                const slotSoldOut = slotSeatsAvailable <= 0;
+                const isSelected = effectiveShowtimeId === slot.id;
+                const unavailable = slotPast || slotSoldOut;
+                if (
+                  availableTierSlots.length === 1 &&
+                  isSelected &&
+                  !unavailable
+                ) {
+                  return (
+                    <span
+                      key={slot.id}
+                      className="inline-flex items-center gap-2 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-4 py-2 text-sm font-semibold text-indigo-800 dark:text-indigo-200"
+                    >
+                      {slot.time}
+                      <span className="text-xs font-normal">
+                        {slotSeatsAvailable} tickets left
+                      </span>
                     </span>
-                    <input
-                      id="ticket-quantity"
-                      aria-label="Ticket quantity"
-                      type="number"
-                      min={1}
-                      max={availableQuantity}
-                      step={1}
-                      value={ticketQuantity}
-                      onChange={(change) => {
-                        const value = Number(change.target.value);
-                        setTicketQuantity(
-                          Math.min(
-                            availableQuantity,
-                            Math.max(
-                              1,
-                              Number.isFinite(value) ? Math.floor(value) : 1,
-                            ),
-                          ),
-                        );
-                      }}
-                      className="h-10 w-28 rounded-lg border border-input bg-background px-3 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </label>
-                  <p className="text-sm text-muted-foreground">
-                    {selectedTicketTier.name} · ${unitPrice.toFixed(2)} each
-                  </p>
-                </div>
-                <div className="flex items-center justify-between border-t border-border pt-4">
-                  <span className="font-semibold text-foreground">Total</span>
-                  <span className="text-xl font-bold tabular-nums text-foreground">
-                    ${tierTotal}
-                  </span>
-                </div>
-                {tierBookingMutation.error && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                  );
+                }
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    disabled={unavailable}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectShowtimeId(slot.id)}
+                    className={`rounded-xl border px-4 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 ${isSelected ? "border-indigo-600 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200" : "border-border bg-card text-foreground hover:border-foreground/50"}`}
                   >
-                    {tierBookingMutation.error instanceof ApiError
-                      ? tierBookingMutation.error.message
-                      : "Booking failed. Please try again."}
-                  </div>
-                )}
-                <Button
-                  type="button"
-                  size="lg"
-                  disabled={
-                    tierBookingMutation.isPending ||
-                    ticketQuantity < 1 ||
-                    ticketQuantity > availableQuantity
-                  }
-                  onClick={handleConfirmTierBooking}
-                  className="w-full rounded-full"
-                >
-                  {tierBookingMutation.isPending
-                    ? "Confirming…"
-                    : `Confirm booking · $${tierTotal}`}
-                </Button>
-              </div>
-            )}
+                    <span className="block text-sm font-semibold">
+                      {slot.time}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {slotPast
+                        ? "Ended"
+                        : slotSoldOut
+                          ? "Sold out"
+                          : `${slotSeatsAvailable} tickets left`}
+                    </span>
+                  </button>
+                );
+              })}
+              {availableTierSlots.length === 0 && (
+                <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                  No upcoming showtimes are available for this date.
+                </p>
+              )}
+            </div>
           </section>
-        )}
-      </div>
+
+          {activeShowtime && !isPast && !soldOut && (
+            <section
+              aria-labelledby="ticket-tier-heading"
+              className="space-y-4"
+            >
+              <div>
+                <h2
+                  id="ticket-tier-heading"
+                  className="font-display text-xl font-bold text-foreground"
+                >
+                  Choose your ticket tier
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Select a section, then set how many tickets you need.
+                </p>
+              </div>
+
+              {seatsPayload === undefined ? (
+                <div
+                  role="status"
+                  className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground"
+                >
+                  Loading ticket tiers…
+                </div>
+              ) : tiers.length === 0 ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-border bg-muted/40 p-5 text-sm text-muted-foreground"
+                >
+                  No ticket tiers are available for this showtime.
+                </div>
+              ) : (
+                <div className="grid items-start gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+                  <div className="lg:sticky lg:top-24">
+                    <TierPlacementPreview
+                      tiers={tiers}
+                      selectedTierId={selectedTierId}
+                      category={event.category}
+                      venue={event.venue}
+                      onSelectTier={handleSelectTicketTier}
+                    />
+                  </div>
+                  <div className="space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                      {tiers.map((tier) => {
+                        const selected = selectedTierId === tier.id;
+                        const soldOutTier = tier.seatsAvailable <= 0;
+                        const tierDetails = event.seatTiers?.find(
+                          (detail) => detail.name === tier.name,
+                        );
+                        return (
+                          <button
+                            key={tier.id}
+                            type="button"
+                            disabled={soldOutTier}
+                            aria-pressed={selected}
+                            aria-label={`${tier.name}, $${Number(tier.price).toFixed(2)}, ${soldOutTier ? "sold out" : `${tier.seatsAvailable} left`}`}
+                            onClick={() => handleSelectTicketTier(tier)}
+                            className={`flex min-h-24 flex-col justify-between rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 ${selected ? "border-indigo-600 bg-indigo-500/10 ring-1 ring-indigo-600/30" : "border-border bg-card hover:border-foreground/50"}`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <span className="font-semibold text-foreground">
+                                {tier.name}
+                              </span>
+                              <span className="text-lg font-bold tabular-nums text-foreground">
+                                ${Number(tier.price).toFixed(2)}
+                              </span>
+                            </div>
+                            {tierDetails?.description && (
+                              <span className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                                {tierDetails.description}
+                              </span>
+                            )}
+                            {tierDetails?.perks &&
+                              tierDetails.perks.length > 0 && (
+                                <ul className="mt-2 list-inside list-disc space-y-0.5 text-xs text-muted-foreground">
+                                  {tierDetails.perks.map((perk) => (
+                                    <li key={perk}>{perk}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            <span className="mt-2.5 text-xs text-muted-foreground">
+                              {soldOutTier
+                                ? "Sold out"
+                                : `${tier.seatsAvailable} left`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {selectedTicketTier && (
+                      <div className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+                        <div className="flex flex-wrap items-end justify-between gap-4">
+                          <label
+                            htmlFor="ticket-quantity"
+                            className="space-y-1.5"
+                          >
+                            <span className="block text-sm font-medium text-foreground">
+                              Ticket quantity
+                            </span>
+                            <input
+                              id="ticket-quantity"
+                              aria-label="Ticket quantity"
+                              type="number"
+                              min={1}
+                              max={availableQuantity}
+                              step={1}
+                              value={ticketQuantity}
+                              onChange={(change) => {
+                                const value = Number(change.target.value);
+                                setTicketQuantity(
+                                  Math.min(
+                                    availableQuantity,
+                                    Math.max(
+                                      1,
+                                      Number.isFinite(value)
+                                        ? Math.floor(value)
+                                        : 1,
+                                    ),
+                                  ),
+                                );
+                              }}
+                              className="h-10 w-28 rounded-lg border border-input bg-background px-3 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            />
+                          </label>
+                          <p className="text-sm text-muted-foreground">
+                            {selectedTicketTier.name} · ${unitPrice.toFixed(2)}{" "}
+                            each
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between border-t border-border pt-4">
+                          <span className="font-semibold text-foreground">
+                            Total
+                          </span>
+                          <span className="text-xl font-bold tabular-nums text-foreground">
+                            ${tierTotal}
+                          </span>
+                        </div>
+                        {tierBookingMutation.error && (
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                          >
+                            {tierBookingMutation.error instanceof ApiError
+                              ? tierBookingMutation.error.message
+                              : "Booking failed. Please try again."}
+                          </div>
+                        )}
+                        <Button
+                          type="button"
+                          size="lg"
+                          disabled={
+                            tierBookingMutation.isPending ||
+                            ticketQuantity < 1 ||
+                            ticketQuantity > availableQuantity
+                          }
+                          onClick={handleConfirmTierBooking}
+                          className="w-full rounded-full"
+                        >
+                          {tierBookingMutation.isPending
+                            ? "Confirming…"
+                            : `Confirm booking · $${tierTotal}`}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
     );
   }
 

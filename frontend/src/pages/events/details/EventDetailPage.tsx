@@ -14,7 +14,6 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../api/client";
 import { fetchEventById } from "../../../api/events";
-import { EventBookingPage } from "../id/EventBookingPage";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import {
@@ -77,10 +76,6 @@ export function EventDetailPage() {
     );
   }
 
-  if (event.seatingMode === "TIER_ONLY") {
-    return <EventBookingPage />;
-  }
-
   const isMovie = isMovieEvent(event.category);
   const visual = getCategoryVisual(event.category);
   const galleryImages =
@@ -140,13 +135,13 @@ export function EventDetailPage() {
     <div className="space-y-8 pb-12">
       {/* Title & Date Header */}
       <div className="space-y-1.5">
-        <button
-          onClick={() => navigate(-1)}
+        <Link
+          to="/events"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           All events
-        </button>
+        </Link>
         <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           {event.name}
         </h1>
