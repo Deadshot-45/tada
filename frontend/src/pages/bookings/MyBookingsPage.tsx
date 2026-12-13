@@ -1,9 +1,16 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock3, MapPin, Ticket } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { AlertTriangle, CalendarDays, Clock3, MapPin, Ticket } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import { ApiError } from "../../api/client";
-import { cancelBookingApi, fetchMyBookings } from "../../api/bookings";
+import { cancelBookingApi, fetchMyBookingsPage } from "../../api/bookings";
+import { LazyRenderSection } from "../../components/LazyRenderSection";
+import { useIntersectionObserver } from "../../hooks/useIntersectionObserver";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
@@ -53,21 +60,55 @@ function getQrPayload(booking: BookingItem): string {
 export function MyBookingsPage() {
   const queryClient = useQueryClient();
   const [activeBooking, setActiveBooking] = useState<BookingItem | null>(null);
+  const [bookingToCancel, setBookingToCancel] = useState<BookingItem | null>(null);
+  const shouldReduceMotion = useReducedMotion();
 
   const {
-    data: bookings = [],
+    data: paginatedBookings,
     isLoading,
     error,
-  } = useQuery({
-    queryKey: ["bookings"],
-    queryFn: fetchMyBookings,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["bookings", "paginated"],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      fetchMyBookingsPage({ page: pageParam, limit: 10 }),
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
   });
+
+  const bookings = useMemo(
+    () => paginatedBookings?.pages.flatMap((page) => page.bookings) ?? [],
+    [paginatedBookings],
+  );
+  const totalBookings =
+    paginatedBookings?.pages[0]?.pagination.total ?? bookings.length;
+
+  const { ref: loadMoreRef, isIntersecting: isLoadMoreVisible } =
+    useIntersectionObserver<HTMLDivElement>({
+      rootMargin: "200px 0px",
+      triggerOnce: false,
+      enabled: Boolean(hasNextPage) && !isFetchingNextPage,
+    });
+
+  useEffect(() => {
+    if (isLoadMoreVisible && hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [isLoadMoreVisible, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const cancelMutation = useMutation({
     mutationFn: (bookingId: string) => cancelBookingApi(bookingId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["bookings"] });
-      await queryClient.invalidateQueries({ queryKey: ["events"] });
+      setBookingToCancel(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["bookings"] }),
+        queryClient.invalidateQueries({ queryKey: ["events"] }),
+        queryClient.invalidateQueries({ queryKey: ["event"] }),
+        queryClient.invalidateQueries({ queryKey: ["seats"] }),
+      ]);
     },
   });
 
@@ -110,7 +151,7 @@ export function MyBookingsPage() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {bookings.map((booking) => {
+        {bookings.map((booking, index) => {
           const isCancelled = booking.status === "CANCELLED";
           const showtimeDate =
             booking.showtime?.dateTime ?? booking.event.dateTime;
@@ -118,7 +159,12 @@ export function MyBookingsPage() {
           const seatLabels = getSeatLabels(booking);
           const ticketCount = seatLabels.length || booking.tickets;
           return (
-            <Card key={booking.id} className="overflow-hidden shadow-sm">
+            <LazyRenderSection
+              key={booking.id}
+              eager={index < 6}
+              minHeightClass="min-h-[220px]"
+            >
+              <Card className="overflow-hidden shadow-sm">
               <div className="flex items-start justify-between gap-4 border-b border-border p-5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -191,7 +237,7 @@ export function MyBookingsPage() {
                       disabled={
                         isCancelled || isPast || cancelMutation.isPending
                       }
-                      onClick={() => cancelMutation.mutate(booking.id)}
+                      onClick={() => setBookingToCancel(booking)}
                       className="flex-1 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:flex-initial"
                     >
                       {isCancelled
@@ -204,9 +250,22 @@ export function MyBookingsPage() {
                 </div>
               </div>
             </Card>
+            </LazyRenderSection>
           );
         })}
       </div>
+
+      {(hasNextPage || isFetchingNextPage) && (
+        <div
+          ref={loadMoreRef}
+          aria-label="Loading more bookings"
+          className="flex items-center justify-center py-6 text-xs font-medium text-muted-foreground"
+        >
+          {isFetchingNextPage
+            ? "Loading more bookings..."
+            : `Showing ${bookings.length} of ${totalBookings} bookings`}
+        </div>
+      )}
 
       <Dialog
         open={activeBooking !== null}
@@ -342,6 +401,113 @@ export function MyBookingsPage() {
                 </dl>
               </section>
             </div>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(bookingToCancel)}
+        onOpenChange={(open) => {
+          if (!open && !cancelMutation.isPending) {
+            setBookingToCancel(null);
+          }
+        }}
+      >
+        {bookingToCancel && (
+          <DialogContent className="max-w-sm overflow-hidden border-border/80 bg-card/95 p-0 shadow-2xl backdrop-blur-xl">
+            <motion.div
+              initial={
+                shouldReduceMotion ? false : { opacity: 0, scale: 0.94, y: 10 }
+              }
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{
+                type: "spring",
+                stiffness: 380,
+                damping: 28,
+                mass: 0.8,
+              }}
+              className="relative"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-destructive/12 via-destructive/5 to-transparent"
+              />
+              <div className="relative px-6 pt-6 pb-5">
+                <motion.div
+                  initial={
+                    shouldReduceMotion
+                      ? false
+                      : { scale: 0.72, rotate: -10 }
+                  }
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 420,
+                    damping: 20,
+                    delay: 0.05,
+                  }}
+                  className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive ring-1 ring-destructive/20 shadow-sm"
+                >
+                  <AlertTriangle className="h-5 w-5" />
+                </motion.div>
+
+                <DialogHeader className="space-y-2 text-left">
+                  <DialogTitle className="text-lg font-bold tracking-tight">
+                    Cancel booking?
+                  </DialogTitle>
+                  <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
+                    This will permanently cancel your reservation and release your
+                    seats back to availability.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="mt-4 space-y-1.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3 text-sm">
+                  <p className="font-semibold text-foreground">
+                    {bookingToCancel.event.name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDateTime(
+                      bookingToCancel.showtime?.dateTime ??
+                        bookingToCancel.event.dateTime,
+                    )}
+                    {bookingToCancel.showtime?.label
+                      ? ` · ${bookingToCancel.showtime.label}`
+                      : ""}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {getSeatLabels(bookingToCancel).length > 0
+                      ? `Seats: ${getSeatLabels(bookingToCancel).join(", ")}`
+                      : `${bookingToCancel.tickets} ${bookingToCancel.tickets === 1 ? "ticket" : "tickets"}${bookingToCancel.tier?.name ? ` · ${bookingToCancel.tier.name}` : ""}`}
+                    <span className="ml-2 font-semibold text-foreground tabular-nums">
+                      ${Number(bookingToCancel.totalPrice).toFixed(2)}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-border/60 bg-muted/30 px-6 py-4 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={cancelMutation.isPending}
+                  onClick={() => setBookingToCancel(null)}
+                  className="sm:flex-1"
+                >
+                  Keep booking
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={cancelMutation.isPending}
+                  onClick={() => cancelMutation.mutate(bookingToCancel.id)}
+                  className="shadow-sm sm:flex-1"
+                >
+                  {cancelMutation.isPending
+                    ? "Cancelling..."
+                    : "Confirm cancellation"}
+                </Button>
+              </div>
+            </motion.div>
           </DialogContent>
         )}
       </Dialog>

@@ -10,6 +10,7 @@ import type { EventItem } from "../../types/api";
 import { ImageWithTicketLoader } from "../ImageWithTicketLoader";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { SpotlightTagBadge } from "./SpotlightTagBadge";
 
 interface EventPosterCardProps {
   event: EventItem;
@@ -54,9 +55,14 @@ export function EventPosterCard({ event, index = 0 }: EventPosterCardProps) {
         )}
 
         <div className="relative flex items-center justify-between gap-2">
-          <Badge className="border-0 bg-black/40 text-[10px] font-semibold text-white backdrop-blur">
-            {event.category}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge className="border-0 bg-black/40 text-[10px] font-semibold text-white backdrop-blur">
+              {event.category}
+            </Badge>
+            {!isPast && !soldOut && (
+              <SpotlightTagBadge tag={event.spotlightTag} />
+            )}
+          </div>
           <span className="rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-medium backdrop-blur">
             {statusLabel}
           </span>

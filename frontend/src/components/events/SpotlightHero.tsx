@@ -6,6 +6,7 @@ import type { EventItem } from '../../types/api';
 import { ImageWithTicketLoader } from '../ImageWithTicketLoader';
 import { TicketIconLoader } from '../TicketLoader';
 import { Button } from '../ui/button';
+import { SpotlightTagBadge } from './SpotlightTagBadge';
 
 interface SpotlightHeroProps {
   events: EventItem[];
@@ -107,9 +108,15 @@ export function SpotlightHero({
               style={{ perspective: '1000px' }}
             >
             <div className="space-y-3 text-center md:space-y-4 md:text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-3 py-1 text-xs font-medium text-white/90 tabular-nums backdrop-blur md:border-border/80 md:bg-background/75 md:text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 md:bg-indigo-500" />
-                {formatShortEventDate(activeHero.dateTime)}
+              <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+                <SpotlightTagBadge
+                  tag={activeHero.spotlightTag ?? 'FEATURED'}
+                  className="px-3 py-1 text-[11px]"
+                />
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-3 py-1 text-xs font-medium text-white/90 tabular-nums backdrop-blur md:border-border/80 md:bg-background/75 md:text-muted-foreground">
+                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 md:bg-indigo-500" />
+                  {formatShortEventDate(activeHero.dateTime)}
+                </div>
               </div>
               <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl md:text-foreground lg:text-5xl">
                 {activeHero.name}

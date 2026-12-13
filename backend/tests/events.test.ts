@@ -213,5 +213,58 @@ describe('Events API', () => {
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body.events)).toBe(true);
     });
+
+    it('returns popular/trending upcoming events on GET /api/events/featured with spotlightTag', async () => {
+      const { token: adminToken } = await createUserAndToken({
+        email: 'admin-featured@example.com',
+        role: 'ADMIN',
+      });
+      const { token: userToken } = await createUserAndToken({
+        email: 'user-featured@example.com',
+        role: 'USER',
+      });
+
+      await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          eventCode: 'QUIET-1',
+          name: 'Quiet Meetup',
+          venue: 'Room A',
+          category: 'TECH',
+          dateTime: futureDate(3),
+          ticketPrice: 20,
+          totalSeats: 20,
+        });
+
+      const popRes = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          eventCode: 'HOT-1',
+          name: 'Sold Out Arena Tour',
+          venue: 'Grand Arena',
+          category: 'CONCERT',
+          seatingMode: 'TIER_ONLY',
+          dateTime: futureDate(6),
+          ticketPrice: 80,
+          totalSeats: 10,
+        });
+
+      const hotEvent = popRes.body.event;
+      const showtimeId = hotEvent.showtimeSlots[0].id;
+      const tierId = hotEvent.ticketTiers[0].id;
+
+      await request(app)
+        .post(`/api/events/${hotEvent.id}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ showtimeId, tierId, tickets: 2 });
+
+      const featuredRes = await request(app).get('/api/events/featured?limit=5');
+      expect(featuredRes.status).toBe(200);
+      expect(featuredRes.body.events).toHaveLength(1);
+      expect(featuredRes.body.events[0].eventCode).toBe('HOT-1');
+      expect(featuredRes.body.events[0].spotlightTag).toBe('POPULAR');
+    });
   });
 });

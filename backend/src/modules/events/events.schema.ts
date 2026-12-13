@@ -1,7 +1,33 @@
 import { z } from 'zod';
 
+const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+export function isSafeImageUrl(value: string): boolean {
+  if (value.startsWith('/')) {
+    return !value.startsWith('//');
+  }
+  if (SAFE_DATA_IMAGE_REGEX.test(value)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+const safeImageUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2_000_000)
+  .refine(isSafeImageUrl, {
+    message: 'Image URL must be http(s), a relative path, or a valid base64 image',
+  });
+
 export const eventImageInputSchema = z.object({
-  url: z.string().trim().min(1).max(2_000_000),
+  url: safeImageUrlSchema,
   isCover: z.boolean().optional(),
 });
 
@@ -36,7 +62,7 @@ export const createEventSchema = z.object({
   description: z.string().trim().max(1000).optional(),
   venue: z.string().trim().min(1, 'Venue is required').max(150),
   category: z.string().trim().min(1, 'Category is required').max(60),
-  imageUrl: z.string().trim().max(2_000_000).optional(),
+  imageUrl: safeImageUrlSchema.optional(),
   images: z.array(eventImageInputSchema).optional(),
   dateTime: z.coerce.date(),
   startDate: z.coerce.date().optional(),
@@ -56,7 +82,7 @@ export const updateEventSchema = z
     description: z.string().trim().max(1000).optional(),
     venue: z.string().trim().min(1).max(150).optional(),
     category: z.string().trim().min(1).max(60).optional(),
-    imageUrl: z.string().trim().max(2_000_000).optional(),
+    imageUrl: safeImageUrlSchema.optional(),
     images: z.array(eventImageInputSchema).optional(),
     dateTime: z.coerce.date().optional(),
     startDate: z.coerce.date().optional(),
@@ -78,6 +104,8 @@ export const searchEventsSchema = z.object({
   endDate: z.coerce.date().optional(),
   minPrice: z.coerce.number().nonnegative().optional(),
   maxPrice: z.coerce.number().nonnegative().optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;

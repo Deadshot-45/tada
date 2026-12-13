@@ -1,5 +1,7 @@
 import { Router } from "express";
+import { paginationQuerySchema } from "../../lib/pagination.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { holdRateLimiter } from "../../middleware/rateLimit.js";
 import { validateBody } from "../../middleware/validate.js";
 import {
   addSeatsSchema,
@@ -26,16 +28,35 @@ import {
   deleteEvent,
   getEventById,
   listEvents,
+  listEventsPaginated,
+  listFeaturedEvents,
   searchEvents,
+  searchEventsPaginated,
   updateEvent,
 } from "./events.service.js";
 
 export const eventsRouter = Router();
 
-// Register /search before /:id so "search" is never parsed as an event id
+// Register /search and /featured before /:id so they are never parsed as an event id
+eventsRouter.get("/featured", async (req, res, next) => {
+  try {
+    const rawLimit = Number(req.query.limit ?? 5);
+    const limit = Number.isFinite(rawLimit) ? rawLimit : 5;
+    const events = await listFeaturedEvents(limit);
+    res.status(200).json({ events });
+  } catch (err) {
+    next(err);
+  }
+});
+
 eventsRouter.get("/search", async (req, res, next) => {
   try {
     const filters = searchEventsSchema.parse(req.query);
+    if (filters.page !== undefined || filters.limit !== undefined) {
+      const result = await searchEventsPaginated(filters);
+      res.status(200).json(result);
+      return;
+    }
     const events = await searchEvents(filters);
     res.status(200).json({ events });
   } catch (err) {
@@ -43,8 +64,14 @@ eventsRouter.get("/search", async (req, res, next) => {
   }
 });
 
-eventsRouter.get("/", async (_req, res, next) => {
+eventsRouter.get("/", async (req, res, next) => {
   try {
+    const pagination = paginationQuerySchema.parse(req.query);
+    if (pagination.page !== undefined || pagination.limit !== undefined) {
+      const result = await listEventsPaginated(pagination);
+      res.status(200).json(result);
+      return;
+    }
     const events = await listEvents();
     res.status(200).json({ events });
   } catch (err) {
@@ -119,8 +146,8 @@ eventsRouter.get("/:id/seats", async (req, res, next) => {
 
 eventsRouter.post(
   "/:id/hold",
+  holdRateLimiter,
   requireAuth,
-  requireRole("USER"),
   validateBody(holdSeatsSchema),
   async (req, res, next) => {
     try {

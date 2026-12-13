@@ -1,11 +1,18 @@
 import { Router } from 'express';
+import { paginationQuerySchema } from '../../lib/pagination.js';
 import { requireAuth } from '../../middleware/auth.js';
-import { cancelBooking, getUserBookings } from './bookings.service.js';
+import { cancelBooking, getUserBookings, getUserBookingsPaginated } from './bookings.service.js';
 
 export const bookingsRouter = Router();
 
 bookingsRouter.get('/me', requireAuth, async (req, res, next) => {
   try {
+    const pagination = paginationQuerySchema.parse(req.query);
+    if (pagination.page !== undefined || pagination.limit !== undefined) {
+      const result = await getUserBookingsPaginated(req.user!.id, pagination);
+      res.status(200).json(result);
+      return;
+    }
     const bookings = await getUserBookings(req.user!.id);
     res.status(200).json({ bookings });
   } catch (err) {

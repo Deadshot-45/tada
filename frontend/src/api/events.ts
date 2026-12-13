@@ -4,6 +4,8 @@ import type {
   EventItem,
   EventSearchFilters,
   EventShowtime,
+  PaginatedEventsResponse,
+  PaginationMeta,
   SeatItem,
   SeatTier,
   ShowtimeRecord,
@@ -55,6 +57,45 @@ export async function fetchEvents(filters: EventSearchFilters = {}): Promise<Eve
   const query = params.toString();
   const path = query ? `/events/search?${query}` : '/events';
   const data = await apiFetch<{ events: EventItem[] }>(path);
+  return data.events;
+}
+
+export async function fetchEventsPage(
+  filters: EventSearchFilters = {},
+  options: { page?: number; limit?: number } = {},
+): Promise<PaginatedEventsResponse> {
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 15;
+  const filterParams = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value && value.trim() !== '') {
+      filterParams.set(key, value.trim());
+    }
+  });
+
+  const hasFilters = Array.from(filterParams.keys()).length > 0;
+  filterParams.set('page', String(page));
+  filterParams.set('limit', String(limit));
+
+  const basePath = hasFilters ? '/events/search' : '/events';
+  const data = await apiFetch<{ events: EventItem[]; pagination?: PaginationMeta }>(
+    `${basePath}?${filterParams.toString()}`,
+  );
+
+  return {
+    events: data.events,
+    pagination: data.pagination ?? {
+      page,
+      limit,
+      total: data.events.length,
+      totalPages: 1,
+      hasMore: false,
+    },
+  };
+}
+
+export async function fetchFeaturedEvents(limit = 5): Promise<EventItem[]> {
+  const data = await apiFetch<{ events: EventItem[] }>(`/events/featured?limit=${limit}`);
   return data.events;
 }
 

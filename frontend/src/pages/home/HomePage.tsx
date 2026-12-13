@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { fetchEvents } from "../../api/events";
-import { BookingModal } from "../../components/BookingModal";
+import { fetchEventsPage, fetchFeaturedEvents } from "../../api/events";
+import { LazyRenderSection } from "../../components/LazyRenderSection";
 import { EventCardSkeleton } from "./EventCardSkeleton";
 import { EventFiltersBar } from "../../components/events/EventFiltersBar";
 import { EventPosterCard } from "../../components/events/EventPosterCard";
@@ -11,6 +11,7 @@ import { SpotlightHero } from "../../components/events/SpotlightHero";
 import { Input } from "../../components/ui/input";
 import { useAuth } from "../../context/AuthContext";
 import { useDebounce } from "../../hooks/useDebounce";
+import { useIntersectionObserver } from "../../hooks/useIntersectionObserver";
 import type { EventItem, EventSearchFilters } from "../../types/api";
 
 const QUICK_CATEGORIES = [
@@ -33,7 +34,6 @@ export function HomePage() {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [underFifty, setUnderFifty] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
   const activeFilters = useMemo<EventSearchFilters>(() => {
     const next: EventSearchFilters = {};
@@ -44,36 +44,63 @@ export function HomePage() {
     return next;
   }, [debouncedSearchText, selectedCategory, selectedDate, underFifty]);
 
-  const { data: allEvents = [], isLoading: isSpotlightLoading } = useQuery({
+  const { data: featuredEvents = [], isLoading: isSpotlightLoading } = useQuery({
     queryKey: ["events", "spotlight"],
-    queryFn: () => fetchEvents({}),
+    queryFn: () => fetchFeaturedEvents(5),
   });
 
   const {
-    data: events = [],
+    data: paginatedEvents,
     isLoading,
     error,
-  } = useQuery({
-    queryKey: ["events", activeFilters],
-    queryFn: () => fetchEvents(activeFilters),
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["events", "paginated", activeFilters],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      fetchEventsPage(activeFilters, { page: pageParam, limit: 15 }),
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
   });
 
+  const events = useMemo(
+    () => paginatedEvents?.pages.flatMap((page) => page.events) ?? [],
+    [paginatedEvents],
+  );
+  const totalEvents =
+    paginatedEvents?.pages[0]?.pagination.total ?? events.length;
+
+  const { ref: loadMoreRef, isIntersecting: isLoadMoreVisible } =
+    useIntersectionObserver<HTMLDivElement>({
+      rootMargin: "200px 0px",
+      triggerOnce: false,
+      enabled: Boolean(hasNextPage) && !isFetchingNextPage,
+    });
+
+  useEffect(() => {
+    if (isLoadMoreVisible && hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [isLoadMoreVisible, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   const spotlightEvents = useMemo(
-    () => allEvents.filter((ev) => ev.seatsAvailable > 0).slice(0, 5),
-    [allEvents],
+    () => featuredEvents.filter((ev) => ev.seatsAvailable > 0),
+    [featuredEvents],
   );
 
   const categories = useMemo(() => {
-    const fromEvents = allEvents.map((ev) => ev.category.toUpperCase());
+    const fromEvents = spotlightEvents.map((ev) => ev.category.toUpperCase());
     return Array.from(new Set([...QUICK_CATEGORIES, ...fromEvents]));
-  }, [allEvents]);
+  }, [spotlightEvents]);
 
   function handleBookClick(event: EventItem): void {
     if (!user) {
       navigate("/login");
       return;
     }
-    setSelectedEvent(event);
+    navigate(`/events/${event.id}/book`);
   }
 
   function resetFilters(): void {
@@ -158,17 +185,28 @@ export function HomePage() {
         )}
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {events.map((event, idx) => (
-            <EventPosterCard key={event.id} event={event} index={idx} />
+            <LazyRenderSection
+              key={event.id}
+              eager={idx < 10}
+              minHeightClass="min-h-[320px]"
+            >
+              <EventPosterCard event={event} index={idx} />
+            </LazyRenderSection>
           ))}
         </div>
-      </section>
 
-      {selectedEvent && (
-        <BookingModal
-          event={selectedEvent}
-          onClose={() => setSelectedEvent(null)}
-        />
-      )}
+        {(hasNextPage || isFetchingNextPage) && (
+          <div
+            ref={loadMoreRef}
+            aria-label="Loading more events"
+            className="flex items-center justify-center py-6 text-xs font-medium text-muted-foreground"
+          >
+            {isFetchingNextPage
+              ? "Loading more events..."
+              : `Showing ${events.length} of ${totalEvents} events`}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

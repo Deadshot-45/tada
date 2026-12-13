@@ -1,6 +1,11 @@
 import { Prisma, type Booking, type BookingStatus, type Event, type SeatingMode } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  buildPaginationMeta,
+  resolvePaginationParams,
+  type PaginationQueryInput,
+} from '../../lib/pagination.js';
 import { buildSeatDefinitions, lockAndValidateSeatsForUser } from '../seats/seats.service.js';
 import type { BookTicketsInput } from './bookings.schema.js';
 
@@ -43,7 +48,7 @@ export async function bookTickets(
 
     return prisma.$transaction(async (tx) => {
       const now = new Date();
-      const { event, lockedSeats } = await lockAndValidateSeatsForUser(tx, {
+      const { event, showtime, lockedSeats } = await lockAndValidateSeatsForUser(tx, {
         eventId,
         showtimeId,
         userId,
@@ -51,6 +56,10 @@ export async function bookTickets(
         now,
         pastEventMessage: 'Cannot book tickets for a past showtime',
       });
+
+      if (showtime.seatsAvailable < uniqueSeatIds.length) {
+        throw new AppError(409, 'Not enough seats available for this showtime');
+      }
 
       const totalPrice = lockedSeats.reduce(
         (sum, seat) => sum.add(new Prisma.Decimal(seat.price ?? event.ticketPrice)),
@@ -275,19 +284,42 @@ export async function addEventSeats(
   });
 }
 
+const bookingListInclude = {
+  event: true,
+  showtime: true,
+  tier: true,
+  bookedSeats: {
+    include: { seat: true },
+  },
+} as const;
+
 export async function getUserBookings(userId: string) {
   return prisma.booking.findMany({
     where: { userId },
-    include: {
-      event: true,
-      showtime: true,
-      tier: true,
-      bookedSeats: {
-        include: { seat: true },
-      },
-    },
+    include: bookingListInclude,
     orderBy: { createdAt: 'desc' },
   });
+}
+
+export async function getUserBookingsPaginated(
+  userId: string,
+  query: PaginationQueryInput,
+) {
+  const { page, limit, skip } = resolvePaginationParams(query, 10);
+  const [total, bookings] = await Promise.all([
+    prisma.booking.count({ where: { userId } }),
+    prisma.booking.findMany({
+      where: { userId },
+      include: bookingListInclude,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+    }),
+  ]);
+  return {
+    bookings,
+    pagination: buildPaginationMeta(total, page, limit),
+  };
 }
 
 export async function cancelBooking(userId: string, bookingId: string): Promise<Booking> {

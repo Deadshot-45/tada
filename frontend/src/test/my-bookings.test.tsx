@@ -12,6 +12,7 @@ vi.mock("../api/bookings", async () => {
   return {
     ...actual,
     fetchMyBookings: vi.fn(),
+    fetchMyBookingsPage: vi.fn(),
     cancelBookingApi: vi.fn(),
   };
 });
@@ -118,10 +119,10 @@ describe("MyBookingsPage", () => {
       bookedSeats: [],
     };
 
-    vi.mocked(bookingsApi.fetchMyBookings).mockResolvedValue([
-      confirmedBooking,
-      pastBooking,
-    ]);
+    vi.mocked(bookingsApi.fetchMyBookingsPage).mockResolvedValue({
+      bookings: [confirmedBooking, pastBooking],
+      pagination: { page: 1, limit: 10, total: 2, totalPages: 1, hasMore: false },
+    });
     vi.mocked(bookingsApi.cancelBookingApi).mockResolvedValue({
       ...confirmedBooking,
       status: "CANCELLED",
@@ -160,6 +161,19 @@ describe("MyBookingsPage", () => {
 
     await userEvent.keyboard("{Escape}");
     await userEvent.click(cancelBtn);
+
+    expect(await screen.findByText(/Cancel booking\?/i)).toBeInTheDocument();
+    expect(bookingsApi.cancelBookingApi).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: /Keep booking/i }));
+    expect(bookingsApi.cancelBookingApi).not.toHaveBeenCalled();
+
+    await userEvent.click(cancelBtn);
+    const confirmCancelBtn = await screen.findByRole("button", {
+      name: /Confirm cancellation/i,
+    });
+    await userEvent.click(confirmCancelBtn);
+
     await waitFor(() => {
       expect(bookingsApi.cancelBookingApi).toHaveBeenCalledWith("bk-1");
     });

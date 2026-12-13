@@ -2,6 +2,7 @@ export type Role = 'USER' | 'ADMIN';
 export type BookingStatus = 'CONFIRMED' | 'CANCELLED';
 export type SeatStatus = 'AVAILABLE' | 'HELD' | 'BOOKED';
 export type SeatingMode = 'SEAT_MAP' | 'TIER_ONLY';
+export type SpotlightTag = 'TRENDING' | 'POPULAR' | 'SELLING_FAST' | 'FEATURED';
 
 export interface User {
   id: string;
@@ -74,6 +75,8 @@ export interface EventItem {
   ticketTiers?: TicketTierRecord[];
   showtimes?: EventShowtime[] | null;
   showtimeSlots?: ShowtimeRecord[];
+  confirmedBookings?: number;
+  spotlightTag?: SpotlightTag | null;
 }
 
 export interface SeatItem {
@@ -123,4 +126,22 @@ export interface EventSearchFilters {
   endDate?: string;
   minPrice?: string;
   maxPrice?: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
+export interface PaginatedEventsResponse {
+  events: EventItem[];
+  pagination: PaginationMeta;
+}
+
+export interface PaginatedBookingsResponse {
+  bookings: BookingItem[];
+  pagination: PaginationMeta;
 }

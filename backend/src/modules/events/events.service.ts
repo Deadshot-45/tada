@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  buildPaginationMeta,
+  resolvePaginationParams,
+  type PaginationMeta,
+  type PaginationQueryInput,
+} from '../../lib/pagination.js';
 import { buildSeatDefinitions } from '../seats/seats.service.js';
 import type {
   CreateEventInput,
@@ -43,6 +49,13 @@ const eventInclude = {
   },
   ticketTiers: {
     orderBy: { sortOrder: 'asc' as const },
+  },
+  _count: {
+    select: {
+      bookings: {
+        where: { status: 'CONFIRMED' as const },
+      },
+    },
   },
 };
 
@@ -97,17 +110,49 @@ function resolveShowtimeInputs(
   return [{ dateTime: input.dateTime, label: null }];
 }
 
+export type SpotlightTag = 'TRENDING' | 'POPULAR' | 'SELLING_FAST' | 'FEATURED';
+
 type EventWithImages = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
 
-export interface EventResponse extends EventWithImages {
+export interface EventResponse extends Omit<EventWithImages, '_count'> {
   imageUrl: string | null;
+  confirmedBookings: number;
+  spotlightTag: SpotlightTag | null;
 }
 
-function serializeEvent(event: EventWithImages): EventResponse {
+function computePopularityScore(event: EventWithImages): number {
+  const confirmedBookings = event._count?.bookings ?? 0;
+  const bookedSeats = Math.max(0, event.totalSeats - event.seatsAvailable);
+  const occupancy = event.totalSeats > 0 ? bookedSeats / event.totalSeats : 0;
+  return confirmedBookings * 10 + occupancy * 100;
+}
+
+function resolveSpotlightTag(event: EventWithImages, now: Date): SpotlightTag | null {
+  if (event.dateTime <= now || event.seatsAvailable <= 0) {
+    return null;
+  }
+  const confirmedBookings = event._count?.bookings ?? 0;
+  const bookedSeats = Math.max(0, event.totalSeats - event.seatsAvailable);
+  const occupancy = event.totalSeats > 0 ? bookedSeats / event.totalSeats : 0;
+
+  if (occupancy >= 0.65) return 'SELLING_FAST';
+  if (confirmedBookings >= 2 || occupancy >= 0.25) return 'TRENDING';
+  if (confirmedBookings >= 1 || occupancy > 0) return 'POPULAR';
+  return null;
+}
+
+function serializeEvent(
+  event: EventWithImages,
+  overrideTag?: SpotlightTag | null,
+): EventResponse {
+  const { _count, ...rest } = event;
   const cover = event.images.find((img) => img.isCover) ?? event.images[0];
+  const now = new Date();
   return {
-    ...event,
+    ...rest,
     imageUrl: cover?.url ?? null,
+    confirmedBookings: _count?.bookings ?? 0,
+    spotlightTag: overrideTag !== undefined ? overrideTag : resolveSpotlightTag(event, now),
   };
 }
 
@@ -299,7 +344,63 @@ export async function listEvents(): Promise<EventResponse[]> {
     include: eventInclude,
     orderBy: { dateTime: 'asc' },
   });
-  return events.map(serializeEvent);
+  return events.map((event) => serializeEvent(event));
+}
+
+export async function listFeaturedEvents(limit = 5): Promise<EventResponse[]> {
+  const safeLimit = Math.min(20, Math.max(1, limit));
+  const now = new Date();
+  const upcoming = await prisma.event.findMany({
+    where: {
+      dateTime: { gt: now },
+      seatsAvailable: { gt: 0 },
+    },
+    include: eventInclude,
+    orderBy: { dateTime: 'asc' },
+  });
+
+  const scored = upcoming
+    .map((event) => ({
+      event,
+      score: computePopularityScore(event),
+    }))
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.event.dateTime.getTime() - b.event.dateTime.getTime();
+    });
+
+  const popularOnly = scored.filter((item) => item.score > 0);
+  if (popularOnly.length > 0) {
+    return popularOnly.slice(0, safeLimit).map(({ event }) => serializeEvent(event));
+  }
+
+  return scored
+    .slice(0, safeLimit)
+    .map(({ event }) => serializeEvent(event, 'FEATURED'));
+}
+
+export interface PaginatedEventsResult {
+  events: EventResponse[];
+  pagination: PaginationMeta;
+}
+
+export async function listEventsPaginated(
+  query: PaginationQueryInput,
+): Promise<PaginatedEventsResult> {
+  const { page, limit, skip } = resolvePaginationParams(query);
+  const [total, events] = await Promise.all([
+    prisma.event.count(),
+    prisma.event.findMany({
+      include: eventInclude,
+      orderBy: { dateTime: 'asc' },
+      skip,
+      take: limit,
+    }),
+  ]);
+  return {
+    events: events.map((event) => serializeEvent(event)),
+    pagination: buildPaginationMeta(total, page, limit),
+  };
 }
 
 export async function getEventById(id: string): Promise<EventResponse> {
@@ -313,7 +414,7 @@ export async function getEventById(id: string): Promise<EventResponse> {
   return serializeEvent(event);
 }
 
-export async function searchEvents(filters: SearchEventsInput): Promise<EventResponse[]> {
+function buildEventSearchWhere(filters: SearchEventsInput): Prisma.EventWhereInput {
   const where: Prisma.EventWhereInput = {};
 
   if (filters.name) {
@@ -338,10 +439,41 @@ export async function searchEvents(filters: SearchEventsInput): Promise<EventRes
     };
   }
 
+  return where;
+}
+
+export async function searchEvents(filters: SearchEventsInput): Promise<EventResponse[]> {
+  const where = buildEventSearchWhere(filters);
   const events = await prisma.event.findMany({
     where,
     include: eventInclude,
     orderBy: { dateTime: 'asc' },
   });
-  return events.map(serializeEvent);
+  return events.map((event) => serializeEvent(event));
+}
+
+export async function searchEventsPaginated(
+  filters: SearchEventsInput,
+): Promise<PaginatedEventsResult> {
+  const where = buildEventSearchWhere(filters);
+  const { page, limit, skip } = resolvePaginationParams({
+    page: filters.page,
+    limit: filters.limit,
+  });
+
+  const [total, events] = await Promise.all([
+    prisma.event.count({ where }),
+    prisma.event.findMany({
+      where,
+      include: eventInclude,
+      orderBy: { dateTime: 'asc' },
+      skip,
+      take: limit,
+    }),
+  ]);
+
+  return {
+    events: events.map((event) => serializeEvent(event)),
+    pagination: buildPaginationMeta(total, page, limit),
+  };
 }
