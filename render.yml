@@ -5,10 +5,10 @@ services:
     name: tada-backend
     runtime: node
     rootDir: backend
+    region: singapore
     plan: free
     buildCommand: npm install && npx prisma generate && npm run build
-    preDeployCommand: npx prisma migrate deploy
-    startCommand: npm run start
+    startCommand: npx prisma migrate deploy && npm run start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -26,7 +26,7 @@ services:
 
   - type: web
     name: tada-frontend
-    runtime: static
+    runtime: node
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
