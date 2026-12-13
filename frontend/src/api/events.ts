@@ -7,7 +7,20 @@ import type {
   SeatItem,
   SeatTier,
   ShowtimeRecord,
+  TicketTierRecord,
 } from '../types/api';
+
+export interface EventSeatsResponse {
+  showtime: ShowtimeRecord;
+  tiers?: TicketTierRecord[];
+  seats: SeatItem[];
+}
+
+export interface TierOnlyBookingInput {
+  showtimeId: string;
+  tierId: string;
+  tickets: number;
+}
 
 export interface EventImageInput {
   url: string;
@@ -53,8 +66,8 @@ export async function fetchEventById(id: string): Promise<EventItem> {
 export async function fetchEventSeats(
   eventId: string,
   showtimeId: string,
-): Promise<{ showtime: ShowtimeRecord; seats: SeatItem[] }> {
-  return apiFetch<{ showtime: ShowtimeRecord; seats: SeatItem[] }>(
+): Promise<EventSeatsResponse> {
+  return apiFetch<EventSeatsResponse>(
     `/events/${eventId}/seats?showtimeId=${encodeURIComponent(showtimeId)}`,
   );
 }
@@ -75,10 +88,22 @@ export async function bookTicketsApi(
   eventId: string,
   showtimeId: string,
   seatIds: string[],
+): Promise<BookingItem>;
+export async function bookTicketsApi(
+  eventId: string,
+  input: TierOnlyBookingInput,
+): Promise<BookingItem>;
+export async function bookTicketsApi(
+  eventId: string,
+  showtimeOrInput: string | TierOnlyBookingInput,
+  seatIds?: string[],
 ): Promise<BookingItem> {
+  const bookingInput = typeof showtimeOrInput === 'string'
+    ? { showtimeId: showtimeOrInput, seatIds: seatIds ?? [] }
+    : showtimeOrInput;
   const data = await apiFetch<{ booking: BookingItem }>(`/events/${eventId}/book`, {
     method: 'POST',
-    body: JSON.stringify({ showtimeId, seatIds }),
+    body: JSON.stringify(bookingInput),
   });
   return data.booking;
 }

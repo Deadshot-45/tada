@@ -1,6 +1,7 @@
 export type Role = 'USER' | 'ADMIN';
 export type BookingStatus = 'CONFIRMED' | 'CANCELLED';
 export type SeatStatus = 'AVAILABLE' | 'HELD' | 'BOOKED';
+export type SeatingMode = 'SEAT_MAP' | 'TIER_ONLY';
 
 export interface User {
   id: string;
@@ -24,6 +25,19 @@ export interface SeatTier {
   name: string;
   seats: number;
   price: number;
+  description?: string;
+  perks?: string[];
+}
+
+export interface TicketTierRecord {
+  id: string;
+  eventId: string;
+  showtimeId: string | null;
+  name: string;
+  price: string | number;
+  capacity: number;
+  seatsAvailable: number;
+  sortOrder: number;
 }
 
 export interface EventShowtime {
@@ -47,6 +61,7 @@ export interface EventItem {
   description: string | null;
   venue: string;
   category: string;
+  seatingMode?: SeatingMode;
   imageUrl: string | null;
   images?: EventImage[];
   dateTime: string;
@@ -56,6 +71,7 @@ export interface EventItem {
   totalSeats: number;
   seatsAvailable: number;
   seatTiers?: SeatTier[] | null;
+  ticketTiers?: TicketTierRecord[];
   showtimes?: EventShowtime[] | null;
   showtimeSlots?: ShowtimeRecord[];
 }
@@ -67,6 +83,8 @@ export interface SeatItem {
   rowLabel: string;
   seatNumber: number;
   price: string | number | null;
+  tierId?: string | null;
+  tier?: Pick<TicketTierRecord, 'id' | 'name' | 'price'> | null;
   status: SeatStatus;
   heldByUserId: string | null;
   holdExpiresAt: string | null;
@@ -93,6 +111,7 @@ export interface BookingItem {
   createdAt: string;
   event: EventItem;
   showtime?: ShowtimeRecord;
+  tier?: TicketTierRecord | null;
   bookedSeats?: BookedSeatItem[];
 }
 

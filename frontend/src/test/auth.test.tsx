@@ -79,4 +79,20 @@ describe('Auth & Role Navigation', () => {
     renderWithProviders(<Navbar />);
     expect(screen.queryByRole('link', { name: /Admin/i })).not.toBeInTheDocument();
   });
+
+  it('opens mobile slide-over navigation drawer with page links when menu button is clicked', async () => {
+    renderWithProviders(<Navbar />);
+
+    const menuBtn = screen.getByRole('button', { name: /Open navigation menu/i });
+    await userEvent.click(menuBtn);
+
+    const drawer = screen.getByRole('dialog', { name: /Mobile navigation/i });
+    expect(drawer).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(screen.getAllByRole('link', { name: /Browse Events/i }).length).toBeGreaterThanOrEqual(1);
+
+    await userEvent.click(screen.getByRole('button', { name: /Close navigation menu/i }));
+    expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(document.body.style.overflow).toBe('');
+  });
 });

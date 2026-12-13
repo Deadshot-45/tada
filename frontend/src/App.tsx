@@ -1,44 +1,54 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Footer } from './components/Footer';
-import { Navbar } from './components/Navbar';
-import { TicketIconLoader, TicketPageLoader } from './components/TicketLoader';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Footer } from "./components/Footer";
+import { Navbar } from "./components/Navbar";
+import { TicketIconLoader, TicketPageLoader } from "./components/TicketLoader";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
 
 const HomePage = lazy(() =>
-  import('./pages/HomePage').then((m) => ({ default: m.HomePage })),
+  import("./pages/home/HomePage").then((m) => ({ default: m.HomePage })),
 );
 const EventsPage = lazy(() =>
-  import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })),
+  import("./pages/events/EventsPage").then((m) => ({ default: m.EventsPage })),
 );
 const EventDetailPage = lazy(() =>
-  import('./pages/EventDetailPage').then((m) => ({ default: m.EventDetailPage })),
+  import("./pages/events/details/EventDetailPage").then((m) => ({
+    default: m.EventDetailPage,
+  })),
 );
 const EventBookingPage = lazy(() =>
-  import('./pages/EventBookingPage').then((m) => ({ default: m.EventBookingPage })),
+  import("./pages/events/id/EventBookingPage").then((m) => ({
+    default: m.EventBookingPage,
+  })),
 );
 const CheckoutPage = lazy(() =>
-  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })),
+  import("./pages/CheckoutPage").then((m) => ({ default: m.CheckoutPage })),
 );
 const LoginPage = lazy(() =>
-  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+  import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })),
 );
 const RegisterPage = lazy(() =>
-  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+  import("./pages/RegisterPage").then((m) => ({ default: m.RegisterPage })),
 );
 const MyBookingsPage = lazy(() =>
-  import('./pages/MyBookingsPage').then((m) => ({ default: m.MyBookingsPage })),
+  import("./pages/bookings/MyBookingsPage").then((m) => ({
+    default: m.MyBookingsPage,
+  })),
 );
 const AdminEventsPage = lazy(() =>
-  import('./pages/AdminEventsPage').then((m) => ({ default: m.AdminEventsPage })),
+  import("./pages/AdminEventsPage").then((m) => ({
+    default: m.AdminEventsPage,
+  })),
 );
 
 function InnerLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className="min-h-[calc(100vh-61px)] bg-background text-foreground">
       <div className="mx-auto max-w-7xl max-lg:px-4 py-8">
-        <Suspense fallback={<TicketIconLoader className="min-h-[40vh] rounded-2xl" />}>
+        <Suspense
+          fallback={<TicketIconLoader className="min-h-[40vh] rounded-2xl" />}
+        >
           {children}
         </Suspense>
       </div>
@@ -120,7 +130,11 @@ function AppRoutes() {
           path="/admin"
           element={
             <InnerLayout>
-              {user?.role === 'ADMIN' ? <AdminEventsPage /> : <Navigate to="/" replace />}
+              {user?.role === "ADMIN" ? (
+                <AdminEventsPage />
+              ) : (
+                <Navigate to="/" replace />
+              )}
             </InnerLayout>
           }
         />

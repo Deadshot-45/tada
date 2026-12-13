@@ -127,7 +127,7 @@ eventsRouter.post(
       const eventId = String(req.params.id);
       const { showtimeId, seatIds } = req.body as HoldSeatsInput;
       const seats = await holdSeats(req.user!.id, eventId, showtimeId, seatIds);
-      res.status(200).json({ seats });
+      res.status(200).json({ seats, holdExpiresAt: seats[0]?.holdExpiresAt ?? null });
     } catch (err) {
       next(err);
     }
@@ -141,12 +141,10 @@ eventsRouter.post(
   async (req, res, next) => {
     try {
       const eventId = String(req.params.id);
-      const { showtimeId, seatIds } = req.body as BookTicketsInput;
       const booking = await bookTickets(
         req.user!.id,
         eventId,
-        showtimeId,
-        seatIds,
+        req.body as BookTicketsInput,
       );
       res.status(201).json({ booking });
     } catch (err) {
@@ -163,8 +161,8 @@ eventsRouter.post(
   async (req, res, next) => {
     try {
       const eventId = String(req.params.id);
-      const { showtimeId, seats } = req.body as AddSeatsInput;
-      const event = await addEventSeats(eventId, showtimeId, seats);
+      const { showtimeId, seats, tierId } = req.body as AddSeatsInput;
+      const event = await addEventSeats(eventId, showtimeId, seats, tierId);
       res.status(200).json({ event });
     } catch (err) {
       next(err);

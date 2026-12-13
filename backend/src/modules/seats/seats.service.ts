@@ -1,4 +1,4 @@
-import { Prisma, type Seat, type SeatStatus, type Showtime } from '@prisma/client';
+import { Prisma, type Seat, type SeatStatus, type SeatingMode, type Showtime, type TicketTier } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import type { SeatTierInput } from '../events/events.schema.js';
@@ -16,12 +16,14 @@ interface LockedShowtimeForSeatAction {
 interface LockedEventPrice {
   id: string;
   ticketPrice: Prisma.Decimal;
+  seatingMode: SeatingMode;
 }
 
 export interface LockedSeatRow {
   id: string;
   eventId: string;
   showtimeId: string;
+  tierId: string | null;
   price: Prisma.Decimal | null;
   status: SeatStatus;
   heldByUserId: string | null;
@@ -63,14 +65,17 @@ export async function lockAndValidateSeatsForUser(
 
   const event = await tx.event.findUnique({
     where: { id: params.eventId },
-    select: { id: true, ticketPrice: true },
+    select: { id: true, ticketPrice: true, seatingMode: true },
   });
   if (!event) {
     throw new AppError(404, 'Event not found');
   }
+  if (event.seatingMode === 'TIER_ONLY') {
+    throw new AppError(400, 'Seat selection is not available for tier-only events');
+  }
 
   const lockedSeats = await tx.$queryRaw<LockedSeatRow[]>`
-    SELECT id, "eventId", "showtimeId", price, status, "heldByUserId", "holdExpiresAt"
+    SELECT id, "eventId", "showtimeId", "tierId", price, status, "heldByUserId", "holdExpiresAt"
     FROM "Seat"
     WHERE "eventId" = ${params.eventId}
       AND "showtimeId" = ${params.showtimeId}
@@ -150,10 +155,10 @@ export function isHoldActive(seat: { status: SeatStatus; holdExpiresAt: Date | n
 export async function listEventSeats(
   eventId: string,
   showtimeId: string,
-): Promise<{ showtime: Showtime; seats: Seat[] }> {
+): Promise<{ showtime: Showtime; tiers: TicketTier[]; seats: Seat[] }> {
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { id: true, ticketPrice: true, totalSeats: true, seatTiers: true },
+    select: { id: true, ticketPrice: true, totalSeats: true, seatTiers: true, seatingMode: true },
   });
   if (!event) {
     throw new AppError(404, 'Event not found');
@@ -169,16 +174,26 @@ export async function listEventSeats(
     throw new AppError(400, 'Showtime does not belong to this event');
   }
 
+  const tiers = await prisma.ticketTier.findMany({
+    where: { eventId, showtimeId },
+    orderBy: { sortOrder: 'asc' },
+  });
+
+  if (event.seatingMode === 'TIER_ONLY') {
+    return { showtime, tiers, seats: [] };
+  }
+
   let seats = await prisma.seat.findMany({
     where: { eventId, showtimeId },
     orderBy: [{ rowLabel: 'asc' }, { seatNumber: 'asc' }],
+    include: { tier: { select: { id: true, name: true, price: true } } },
   });
 
   if (seats.length === 0 && event.totalSeats > 0) {
-    const tiers = Array.isArray(event.seatTiers)
+    const rawTiers = Array.isArray(event.seatTiers)
       ? (event.seatTiers as unknown as SeatTierInput[])
       : undefined;
-    const definitions = buildSeatDefinitions(event.totalSeats, 0, tiers);
+    const definitions = buildSeatDefinitions(event.totalSeats, 0, rawTiers);
     await prisma.seat.createMany({
       data: definitions.map((d) => ({ ...d, eventId, showtimeId })),
       skipDuplicates: true,
@@ -186,6 +201,7 @@ export async function listEventSeats(
     seats = await prisma.seat.findMany({
       where: { eventId, showtimeId },
       orderBy: [{ rowLabel: 'asc' }, { seatNumber: 'asc' }],
+      include: { tier: { select: { id: true, name: true, price: true } } },
     });
   }
 
@@ -201,7 +217,7 @@ export async function listEventSeats(
     };
   });
 
-  return { showtime, seats: normalizedSeats };
+  return { showtime, tiers, seats: normalizedSeats };
 }
 
 export async function holdSeats(

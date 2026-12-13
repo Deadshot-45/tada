@@ -41,6 +41,9 @@ const eventInclude = {
   showtimeSlots: {
     orderBy: { dateTime: 'asc' as const },
   },
+  ticketTiers: {
+    orderBy: { sortOrder: 'asc' as const },
+  },
 };
 
 function parseTimeOnDate(baseDate: Date, timeStr: string): Date {
@@ -137,12 +140,40 @@ function mapPrismaEventError(err: unknown): never {
   throw err;
 }
 
+function buildDefaultTierOnlyTiers(totalSeats: number, basePrice: number): SeatTierInput[] {
+  const frontCount = Math.max(1, Math.floor(totalSeats * 0.25));
+  const middleCount = Math.max(1, Math.floor(totalSeats * 0.35));
+  const backCount = Math.max(1, totalSeats - frontCount - middleCount);
+  if (frontCount + middleCount >= totalSeats) {
+    return [
+      { name: 'Front', seats: Math.max(1, Math.floor(totalSeats / 3)), price: Number((basePrice * 1.5).toFixed(2)) },
+      { name: 'Middle', seats: Math.max(1, Math.floor(totalSeats / 3)), price: Number((basePrice * 1.2).toFixed(2)) },
+      { name: 'Back', seats: Math.max(1, totalSeats - 2 * Math.max(1, Math.floor(totalSeats / 3))), price: basePrice },
+    ];
+  }
+  return [
+    { name: 'Front', seats: frontCount, price: Number((basePrice * 1.5).toFixed(2)) },
+    { name: 'Middle', seats: middleCount, price: Number((basePrice * 1.2).toFixed(2)) },
+    { name: 'Back', seats: backCount, price: basePrice },
+  ];
+}
+
 export async function createEvent(input: CreateEventInput): Promise<EventResponse> {
   const imagesToCreate = normalizeInputImages(input.imageUrl, input.images);
   const eventCode = input.eventCode?.trim() || generateEventCode(input.category, input.dateTime);
-  const summary = resolveSeatSummary(input.totalSeats, input.ticketPrice, input.seatTiers);
+  const seatingMode = input.seatingMode ?? 'SEAT_MAP';
+  const effectiveTiers =
+    input.seatTiers && input.seatTiers.length > 0
+      ? input.seatTiers
+      : seatingMode === 'TIER_ONLY'
+        ? buildDefaultTierOnlyTiers(input.totalSeats, input.ticketPrice)
+        : undefined;
+  const summary = resolveSeatSummary(input.totalSeats, input.ticketPrice, effectiveTiers);
   const resolvedSlots = resolveShowtimeInputs(input);
-  const seatDefinitions = buildSeatDefinitions(summary.totalSeats, 0, input.seatTiers);
+  const seatDefinitions =
+    seatingMode === 'SEAT_MAP'
+      ? buildSeatDefinitions(summary.totalSeats, 0, effectiveTiers)
+      : [];
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -153,19 +184,25 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
           description: input.description ?? null,
           venue: input.venue,
           category: input.category,
+          seatingMode,
           dateTime: input.dateTime,
           startDate: input.startDate ?? null,
           endDate: input.endDate ?? null,
           ticketPrice: summary.ticketPrice,
           totalSeats: summary.totalSeats,
           seatsAvailable: summary.totalSeats * resolvedSlots.length,
-          ...(input.seatTiers ? { seatTiers: input.seatTiers } : {}),
+          ...(effectiveTiers ? { seatTiers: effectiveTiers } : {}),
           ...(input.showtimes ? { showtimes: input.showtimes } : {}),
           ...(imagesToCreate.length > 0
             ? { images: { create: imagesToCreate } }
             : {}),
         },
       });
+
+      const tiersToCreate =
+        effectiveTiers && effectiveTiers.length > 0
+          ? effectiveTiers
+          : [{ name: 'General', seats: summary.totalSeats, price: summary.ticketPrice }];
 
       for (const slot of resolvedSlots) {
         const showtime = await tx.showtime.create({
@@ -176,13 +213,38 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
             seatsAvailable: summary.totalSeats,
           },
         });
-        await tx.seat.createMany({
-          data: seatDefinitions.map((s) => ({
-            ...s,
-            eventId: event.id,
-            showtimeId: showtime.id,
-          })),
-        });
+
+        const createdTiers: Array<{ id: string; capacity: number }> = [];
+        for (let i = 0; i < tiersToCreate.length; i++) {
+          const t = tiersToCreate[i];
+          const tier = await tx.ticketTier.create({
+            data: {
+              eventId: event.id,
+              showtimeId: showtime.id,
+              name: t.name,
+              price: t.price,
+              capacity: t.seats,
+              seatsAvailable: t.seats,
+              sortOrder: i,
+            },
+          });
+          createdTiers.push({ id: tier.id, capacity: t.seats });
+        }
+
+        if (seatingMode === 'SEAT_MAP' && seatDefinitions.length > 0) {
+          const tierIdByIndex: Array<string | null> = [];
+          for (const t of createdTiers) {
+            for (let k = 0; k < t.capacity; k++) tierIdByIndex.push(t.id);
+          }
+          await tx.seat.createMany({
+            data: seatDefinitions.map((s, idx) => ({
+              ...s,
+              eventId: event.id,
+              showtimeId: showtime.id,
+              tierId: tierIdByIndex[idx] ?? null,
+            })),
+          });
+        }
       }
 
       return tx.event.findUniqueOrThrow({

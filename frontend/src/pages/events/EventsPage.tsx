@@ -2,22 +2,23 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MapPin, Ticket } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { fetchEvents } from '../api/events';
-import { BookingModal } from '../components/BookingModal';
-import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
-import { Input } from '../components/ui/input';
-import { useAuth } from '../context/AuthContext';
-import { useDebounce } from '../hooks/useDebounce';
+import { fetchEvents } from '../../api/events';
+import { BookingModal } from '../../components/BookingModal';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { useAuth } from '../../context/AuthContext';
+import { useDebounce } from '../../hooks/useDebounce';
 import {
   formatOnwardsPrice,
   formatShortEventDate,
   getCategoryVisual,
   getEventImageUrl,
   isMovieEvent,
-} from '../lib/eventVisuals';
-import type { EventItem, EventSearchFilters } from '../types/api';
+} from '../../lib/eventVisuals';
+import type { EventItem, EventSearchFilters } from '../../types/api';
+import { EventLoading } from './EventLoading';
 
 const EMPTY_FILTERS: EventSearchFilters = {
   name: '',
@@ -124,7 +125,7 @@ export function EventsPage() {
         </div>
       </Card>
 
-      {isLoading && <p className="text-sm text-muted-foreground">Loading events...</p>}
+      {isLoading && <EventLoading />}
       {error && (
         <div
           role="alert"

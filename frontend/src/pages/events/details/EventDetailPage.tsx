@@ -12,17 +12,18 @@ import {
   MapPin,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApiError } from "../api/client";
-import { fetchEventById } from "../api/events";
-import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
+import { ApiError } from "../../../api/client";
+import { fetchEventById } from "../../../api/events";
+import { EventBookingPage } from "../id/EventBookingPage";
+import { Badge } from "../../../components/ui/badge";
+import { Button } from "../../../components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "../components/ui/dialog";
-import { useAuth } from "../context/AuthContext";
+} from "../../../components/ui/dialog";
+import { useAuth } from "../../../context/AuthContext";
 import {
   formatOnwardsPrice,
   formatShortEventDate,
@@ -30,7 +31,8 @@ import {
   getEventImageUrl,
   getEventLanguages,
   isMovieEvent,
-} from "../lib/eventVisuals";
+} from "../../../lib/eventVisuals";
+import { EventDetailSkeleton } from "./EventDetailSkeleton";
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -59,12 +61,7 @@ export function EventDetailPage() {
   });
 
   if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-8 w-64 animate-pulse rounded-lg bg-muted" />
-        <div className="h-72 animate-pulse rounded-2xl bg-muted" />
-      </div>
-    );
+    return <EventDetailSkeleton />;
   }
 
   if (error || !event) {
@@ -78,6 +75,10 @@ export function EventDetailPage() {
         </Button>
       </div>
     );
+  }
+
+  if (event.seatingMode === "TIER_ONLY") {
+    return <EventBookingPage />;
   }
 
   const isMovie = isMovieEvent(event.category);

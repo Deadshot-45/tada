@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from './renderWithProviders';
-import { EventsPage } from '../pages/EventsPage';
+import { EventsPage } from '../pages/events/EventsPage';
 import * as eventsApi from '../api/events';
 import type { EventItem } from '../types/api';
 
@@ -36,6 +36,14 @@ describe('EventsPage Search & Filtering', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(eventsApi.fetchEvents).mockResolvedValue(sampleEvents);
+  });
+
+  it('renders loading skeleton cards while events are loading', () => {
+    vi.mocked(eventsApi.fetchEvents).mockImplementation(() => new Promise(() => {}));
+
+    renderWithProviders(<EventsPage />);
+
+    expect(screen.getByRole('status', { name: /Loading events/i })).toBeInTheDocument();
   });
 
   it('renders upcoming events and passes search/filter criteria to fetchEvents', async () => {

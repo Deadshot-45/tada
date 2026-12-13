@@ -36,6 +36,7 @@ import { SeatTierBuilder } from "../components/admin/SeatTierBuilder";
 import { ShowtimesBuilder } from "../components/admin/ShowtimesBuilder";
 import { getEventImageUrl, isMovieEvent } from "../lib/eventVisuals";
 import type { EventShowtime, SeatTier } from "../types/api";
+import { AdminEventsSkeleton } from "./AdminEventsSkeleton";
 
 const DEFAULT_SEAT_TIERS: SeatTier[] = [
   { name: "Royal", seats: 10, price: 18 },
@@ -475,9 +476,7 @@ export function AdminEventsPage() {
         <h2 className="font-display text-lg font-semibold text-foreground">
           Existing Events
         </h2>
-        {isLoading && (
-          <p className="text-sm text-muted-foreground">Loading events...</p>
-        )}
+        {isLoading && <AdminEventsSkeleton />}
         {events.map((event) => (
           <Card
             key={event.id}

@@ -1,24 +1,27 @@
-import { MapPin, Ticket } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { formatOnwardsPrice, formatShortEventDate, getCategoryVisual } from '../../lib/eventVisuals';
-import type { EventItem } from '../../types/api';
-import { ImageWithTicketLoader } from '../ImageWithTicketLoader';
-import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
+import { MapPin, Ticket } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  formatOnwardsPrice,
+  formatShortEventDate,
+  getCategoryVisual,
+} from "../../lib/eventVisuals";
+import type { EventItem } from "../../types/api";
+import { ImageWithTicketLoader } from "../ImageWithTicketLoader";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 
 interface EventPosterCardProps {
   event: EventItem;
-  onBook: (event: EventItem) => void;
 }
 
-export function EventPosterCard({ event, onBook }: EventPosterCardProps) {
+export function EventPosterCard({ event }: EventPosterCardProps) {
+  const navigate = useNavigate();
   const visual = getCategoryVisual(event.category);
   const isPast = new Date(event.dateTime) <= new Date();
   const soldOut = event.seatsAvailable <= 0;
-
   let statusLabel = `${event.seatsAvailable} left`;
-  if (isPast) statusLabel = 'Ended';
-  else if (soldOut) statusLabel = 'Sold out';
+  if (isPast) statusLabel = "Ended";
+  else if (soldOut) statusLabel = "Sold out";
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md">
@@ -45,10 +48,14 @@ export function EventPosterCard({ event, onBook }: EventPosterCardProps) {
         </div>
 
         <div className="relative space-y-1.5">
-          <p className={`text-[10px] font-semibold tracking-widest uppercase ${visual.accentText}`}>
+          <p
+            className={`text-[10px] font-semibold tracking-widest uppercase ${visual.accentText}`}
+          >
             {visual.eyebrow}
           </p>
-          <h3 className="font-display line-clamp-2 text-xl leading-snug font-bold">{event.name}</h3>
+          <h3 className="font-display line-clamp-2 text-xl leading-snug font-bold">
+            {event.name}
+          </h3>
         </div>
       </Link>
 
@@ -76,11 +83,11 @@ export function EventPosterCard({ event, onBook }: EventPosterCardProps) {
           <Button
             size="sm"
             disabled={isPast || soldOut}
-            onClick={() => onBook(event)}
+            onClick={() => navigate(`/events/${event.id}/book`)}
             className="h-8 rounded-full px-3.5 text-xs"
           >
             <Ticket className="mr-1 h-3 w-3" />
-            {isPast ? 'Ended' : soldOut ? 'Sold out' : 'Book'}
+            {isPast ? "Ended" : soldOut ? "Sold out" : "Book"}
           </Button>
         </div>
       </div>

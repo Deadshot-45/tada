@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
+import type { SeatingMode } from '@prisma/client';
 import { prisma } from '../src/lib/prisma.js';
 import { buildSeatDefinitions } from '../src/modules/seats/seats.service.js';
 
@@ -21,6 +22,7 @@ interface SeedEvent {
   description: string;
   venue: string;
   category: string;
+  seatingMode?: SeatingMode;
   imageUrl: string;
   dateTime: Date;
   ticketPrice: number;
@@ -37,11 +39,17 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     description: 'Three-stage electronic and indie live showcase with late-night headliners.',
     venue: 'Horizon Arena, Austin',
     category: 'CONCERT',
+    seatingMode: 'TIER_ONLY',
     imageUrl: '/images/events/neon-sounds.jpg',
     dateTime: new Date('2027-03-18T19:30:00.000Z'),
     ticketPrice: 45,
     totalSeats: 250,
-    seatsAvailable: 24,
+    seatsAvailable: 250,
+    seatTiers: [
+      { name: 'Front', seats: 50, price: 85 },
+      { name: 'Middle', seats: 100, price: 60 },
+      { name: 'Back', seats: 100, price: 45 },
+    ],
   },
   {
     eventCode: 'TECH-2027-02',
@@ -117,13 +125,8 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     imageUrl: '/images/events/interstellar-imax.jpg',
     dateTime: new Date('2027-02-20T18:30:00.000Z'),
     ticketPrice: 22,
-    totalSeats: 180,
-    seatsAvailable: 42,
-    seatTiers: [
-      { name: 'Standard', seats: 120, price: 22 },
-      { name: 'Royal', seats: 40, price: 30 },
-      { name: 'Recliner', seats: 20, price: 42 },
-    ],
+    totalSeats: 30,
+    seatsAvailable: 30,
     showtimes: [
       { id: '10am', time: '10:00 AM', format: '2D' },
       { id: '2pm', time: '02:00 PM', format: 'IMAX' },
@@ -140,17 +143,12 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     imageUrl: '/images/events/avengers-doomsday.jpg',
     dateTime: new Date('2027-03-05T19:00:00.000Z'),
     ticketPrice: 18,
-    totalSeats: 220,
-    seatsAvailable: 64,
-    seatTiers: [
-      { name: 'Royal', seats: 10, price: 18 },
-      { name: 'Executive', seats: 160, price: 24 },
-      { name: 'Recliner', seats: 50, price: 35 },
-    ],
+    totalSeats: 30,
+    seatsAvailable: 30,
     showtimes: [
       { id: '9am', time: '09:30 AM', format: '3D' },
       { id: '1pm', time: '01:15 PM', format: '3D' },
-      { id: '5pm', time: '05:00 PM', format: '3D' },
+      { id: '7pm', time: '07:00 PM', format: '3D' },
       { id: '9pm', time: '09:15 PM', format: '3D' },
     ],
   },
@@ -163,17 +161,13 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     imageUrl: '/images/events/dune-messiah.jpg',
     dateTime: new Date('2027-04-16T20:15:00.000Z'),
     ticketPrice: 20,
-    totalSeats: 200,
-    seatsAvailable: 55,
-    seatTiers: [
-      { name: 'Classic', seats: 110, price: 20 },
-      { name: 'Royal', seats: 60, price: 28 },
-      { name: 'Recliner', seats: 30, price: 40 },
-    ],
+    totalSeats: 30,
+    seatsAvailable: 30,
     showtimes: [
       { id: '11am', time: '11:00 AM', format: '2D' },
       { id: '3pm', time: '03:30 PM', format: '3D' },
-      { id: '7pm', time: '07:45 PM', format: 'IMAX' },
+      { id: '8pm', time: '08:15 PM', format: 'IMAX' },
+      { id: '10pm', time: '10:15 PM', format: '2D' },
     ],
   },
 ];
@@ -230,6 +224,8 @@ async function main(): Promise<void> {
 
   for (const event of SAMPLE_EVENTS) {
     const { imageUrl, ...eventFields } = event;
+    const isMovie = event.category === 'MOVIE';
+    const seatingMode: SeatingMode = eventFields.seatingMode ?? 'SEAT_MAP';
     const upserted = await prisma.event.upsert({
       where: { eventCode: event.eventCode },
       update: {
@@ -237,10 +233,11 @@ async function main(): Promise<void> {
         description: eventFields.description,
         venue: eventFields.venue,
         category: eventFields.category,
+        seatingMode,
         dateTime: eventFields.dateTime,
         ticketPrice: eventFields.ticketPrice,
         totalSeats: eventFields.totalSeats,
-        seatsAvailable: eventFields.seatsAvailable,
+        ...(isMovie ? { seatTiers: [] as unknown as object } : {}),
         ...(eventFields.seatTiers ? { seatTiers: eventFields.seatTiers as unknown as object } : {}),
         ...(eventFields.showtimes ? { showtimes: eventFields.showtimes as unknown as object } : {}),
         images: {
@@ -250,22 +247,105 @@ async function main(): Promise<void> {
       },
       create: {
         ...eventFields,
+        seatingMode,
         ...(eventFields.seatTiers ? { seatTiers: eventFields.seatTiers as unknown as object } : {}),
         ...(eventFields.showtimes ? { showtimes: eventFields.showtimes as unknown as object } : {}),
         ...(imageUrl ? { images: { create: [{ url: imageUrl, isCover: true }] } } : {}),
       },
     });
 
-    const existingSeats = await prisma.seat.count({ where: { eventId: upserted.id } });
-    if (existingSeats === 0 && upserted.totalSeats > 0) {
-      const definitions = buildSeatDefinitions(
-        upserted.totalSeats,
-        0,
-        eventFields.seatTiers,
-      );
-      await prisma.seat.createMany({
-        data: definitions.map((d) => ({ ...d, eventId: upserted.id })),
-        skipDuplicates: true,
+    const schedules = isMovie
+      ? Array.from({ length: 2 }, (_, dayOffset) =>
+          (eventFields.showtimes ?? []).map((slot) => {
+            const [time, meridiem] = slot.time.split(' ');
+            const [rawHour, minute] = time.split(':').map(Number);
+            const hour = (rawHour % 12) + (meridiem === 'PM' ? 12 : 0);
+            const dateTime = new Date(eventFields.dateTime);
+            dateTime.setUTCDate(dateTime.getUTCDate() + dayOffset);
+            dateTime.setUTCHours(hour, minute, 0, 0);
+            return { dateTime, label: `${slot.time} (${slot.format})` };
+          }),
+        ).flat()
+      : [{
+          dateTime: upserted.dateTime,
+          label: eventFields.showtimes?.[0]
+            ? `${eventFields.showtimes[0].time} (${eventFields.showtimes[0].format})`
+            : 'Default',
+        }];
+
+    for (const schedule of schedules) {
+      const showtime = await prisma.showtime.upsert({
+        where: { eventId_dateTime: { eventId: upserted.id, dateTime: schedule.dateTime } },
+        update: isMovie ? { label: schedule.label, seatsAvailable: 30 } : {},
+        create: {
+          eventId: upserted.id,
+          dateTime: schedule.dateTime,
+          label: schedule.label,
+          seatsAvailable: isMovie ? 30 : upserted.totalSeats,
+        },
+      });
+
+      if (!isMovie) {
+        const existingTiers = await prisma.ticketTier.count({
+          where: { eventId: upserted.id, showtimeId: showtime.id },
+        });
+        if (existingTiers === 0) {
+          const tiersInput = eventFields.seatTiers?.length
+            ? eventFields.seatTiers
+            : [{ name: 'General', seats: upserted.totalSeats, price: Number(upserted.ticketPrice) }];
+          for (let i = 0; i < tiersInput.length; i++) {
+            const t = tiersInput[i];
+            await prisma.ticketTier.create({
+              data: {
+                eventId: upserted.id,
+                showtimeId: showtime.id,
+                name: t.name,
+                price: t.price,
+                capacity: t.seats,
+                seatsAvailable: t.seats,
+                sortOrder: i,
+              },
+            });
+          }
+        }
+      }
+
+      if (seatingMode === 'SEAT_MAP') {
+        const existingSeats = await prisma.seat.count({ where: { showtimeId: showtime.id } });
+        if (isMovie && existingSeats !== 30) {
+          const [bookings, unavailableSeats] = await Promise.all([
+            prisma.booking.count({ where: { showtimeId: showtime.id } }),
+            prisma.seat.count({
+              where: { showtimeId: showtime.id, status: { not: 'AVAILABLE' } },
+            }),
+          ]);
+          if (bookings === 0 && unavailableSeats === 0) {
+            await prisma.seat.deleteMany({ where: { showtimeId: showtime.id } });
+          }
+        }
+        const currentSeats = await prisma.seat.count({ where: { showtimeId: showtime.id } });
+        if (currentSeats === 0 && upserted.totalSeats > 0) {
+          const seatCount = isMovie ? 30 : upserted.totalSeats;
+          const definitions = buildSeatDefinitions(seatCount, 0, eventFields.seatTiers);
+          await prisma.seat.createMany({
+            data: definitions.map((definition) => ({
+              ...definition,
+              eventId: upserted.id,
+              showtimeId: showtime.id,
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+    }
+
+    if (isMovie) {
+      await prisma.showtime.deleteMany({
+        where: {
+          eventId: upserted.id,
+          dateTime: { notIn: schedules.map(({ dateTime }) => dateTime) },
+          bookings: { none: {} },
+        },
       });
     }
   }

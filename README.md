@@ -44,22 +44,31 @@ npm run dev
 - `GET /api/events` — List upcoming/all events
 - `GET /api/events/search` — Filter by `name`, `venue` (case-insensitive partial), `category` (exact), `startDate`/`endDate`, `minPrice`/`maxPrice`
 - `GET /api/events/:id` — Get event details
-- `POST /api/events` (`ADMIN`) — Create event (maps `P2002` duplicate `eventCode` to `409 Conflict`)
+- `POST /api/events` (`ADMIN`) — Create event (`SEAT_MAP` or `TIER_ONLY`, single or multi-slot `Showtime`s, `TicketTier`s, `P2002` duplicate `eventCode` -> `409 Conflict`)
 - `PUT /api/events/:id` (`ADMIN`) — Update event (`P2002` -> `409 Conflict`)
 - `DELETE /api/events/:id` (`ADMIN`) — Delete event
-- `POST /api/events/:id/add-seats` (`ADMIN`) — Atomically add seats
-- `POST /api/events/:id/book` — Transactional booking with `SELECT ... FOR UPDATE`, past-event guard, and price snapshot
-- `GET /api/bookings/me` — List authenticated user's bookings
-- `POST /api/bookings/:id/cancel` — Transactional idempotent cancellation with ownership check (`403`) and seat restoration
+- `POST /api/events/:id/add-seats` (`ADMIN`) — Atomically add seats/capacity to a `showtimeId` (and optional `tierId`)
+- `GET /api/events/:id/seats?showtimeId=...` — Slot-scoped seats (normalizing expired holds) and `TicketTier` availability
+- `POST /api/events/:id/hold` — Temporary 5-minute seat hold with `SELECT ... FOR UPDATE` (`SEAT_MAP`)
+- `POST /api/events/:id/book` — Transactional booking (`SEAT_MAP` via `seatIds` + `BookedSeat`, or `TIER_ONLY` via `tierId` + `tickets`) with `SELECT ... FOR UPDATE`, past-slot guard, and price snapshot
+- `GET /api/bookings/me` — List authenticated user's bookings with showtime, tier, and booked seats
+- `POST /api/bookings/:id/cancel` — Transactional idempotent cancellation with ownership check (`403`) and seat/tier restoration
 
 ## Running Tests
 
 ```bash
+# Backend integration & concurrency tests (PostgreSQL DATABASE_URL_TEST)
 cd backend
+npm test
+
+# Frontend unit & interaction tests (Vitest + React Testing Library)
+cd frontend
 npm test
 ```
 
-Latest verified run: **3 test files, 19/19 tests passed** (`auth.test.ts`, `events.test.ts`, `bookings.test.ts` against PostgreSQL `DATABASE_URL_TEST`).
+Latest verified run:
+- **Backend:** 5 test files, 23/23 tests passed (`auth.test.ts`, `events.test.ts`, `seats.test.ts`, `bookings.test.ts`, `tiers-booking.test.ts` against PostgreSQL `DATABASE_URL_TEST`).
+- **Frontend:** 7 test files, 20/20 tests passed (`auth.test.tsx`, `events.test.tsx`, `seats-booking.test.tsx`, `tier-only-booking.test.tsx`, `adaptive-booking.test.tsx`, `my-bookings.test.tsx`, `admin-events.test.tsx`).
 
 ## My AI Usage
 

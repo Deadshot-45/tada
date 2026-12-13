@@ -2,16 +2,16 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { fetchEvents } from "../api/events";
-import { BookingModal } from "../components/BookingModal";
-import { EventCardSkeleton } from "../components/TicketLoader";
-import { EventFiltersBar } from "../components/events/EventFiltersBar";
-import { EventPosterCard } from "../components/events/EventPosterCard";
-import { SpotlightHero } from "../components/events/SpotlightHero";
-import { Input } from "../components/ui/input";
-import { useAuth } from "../context/AuthContext";
-import { useDebounce } from "../hooks/useDebounce";
-import type { EventItem, EventSearchFilters } from "../types/api";
+import { fetchEvents } from "../../api/events";
+import { BookingModal } from "../../components/BookingModal";
+import { EventCardSkeleton } from "./EventCardSkeleton";
+import { EventFiltersBar } from "../../components/events/EventFiltersBar";
+import { EventPosterCard } from "../../components/events/EventPosterCard";
+import { SpotlightHero } from "../../components/events/SpotlightHero";
+import { Input } from "../../components/ui/input";
+import { useAuth } from "../../context/AuthContext";
+import { useDebounce } from "../../hooks/useDebounce";
+import type { EventItem, EventSearchFilters } from "../../types/api";
 
 const QUICK_CATEGORIES = [
   "MOVIE",
@@ -44,7 +44,7 @@ export function HomePage() {
     return next;
   }, [debouncedSearchText, selectedCategory, selectedDate, underFifty]);
 
-  const { data: allEvents = [] } = useQuery({
+  const { data: allEvents = [], isLoading: isSpotlightLoading } = useQuery({
     queryKey: ["events", "spotlight"],
     queryFn: () => fetchEvents({}),
   });
@@ -90,6 +90,7 @@ export function HomePage() {
   return (
     <div className="space-y-12 pb-16">
       <SpotlightHero
+        isLoading={isSpotlightLoading}
         events={spotlightEvents}
         activeIndex={heroIndex}
         onSelectIndex={setHeroIndex}
@@ -161,11 +162,7 @@ export function HomePage() {
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {events.map((event) => (
-            <EventPosterCard
-              key={event.id}
-              event={event}
-              onBook={handleBookClick}
-            />
+            <EventPosterCard key={event.id} event={event} />
           ))}
         </div>
       </section>

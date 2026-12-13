@@ -23,6 +23,11 @@ enum SeatStatus {
   BOOKED
 }
 
+enum SeatingMode {
+  SEAT_MAP
+  TIER_ONLY
+}
+
 model User {
   id           String    @id @default(cuid())
   name         String
@@ -61,7 +66,9 @@ model Event {
   seatsAvailable Int
   seatTiers      Json?
   showtimes      Json?
+  seatingMode    SeatingMode @default(SEAT_MAP)
   showtimeSlots  Showtime[]
+  ticketTiers    TicketTier[]
   bookings       Booking[]
   seats          Seat[]
   bookedSeats    BookedSeat[]
@@ -80,6 +87,7 @@ model Showtime {
   seatsAvailable Int
   event          Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   seats          Seat[]
+  ticketTiers    TicketTier[]
   bookings       Booking[]
   bookedSeats    BookedSeat[]
   createdAt      DateTime     @default(now())
@@ -89,10 +97,31 @@ model Showtime {
   @@index([eventId, dateTime])
 }
 
+model TicketTier {
+  id             String    @id @default(cuid())
+  eventId        String
+  showtimeId     String?
+  name           String
+  price          Decimal   @db.Decimal(10, 2)
+  capacity       Int
+  seatsAvailable Int
+  sortOrder      Int       @default(0)
+  event          Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  showtime       Showtime? @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+  seats          Seat[]
+  bookings       Booking[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([eventId])
+  @@index([showtimeId])
+}
+
 model Seat {
   id            String       @id @default(cuid())
   eventId       String
   showtimeId    String
+  tierId        String?
   rowLabel      String
   seatNumber    Int
   price         Decimal?     @db.Decimal(10, 2)
@@ -101,6 +130,7 @@ model Seat {
   holdExpiresAt DateTime?
   event         Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   showtime      Showtime     @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+  tier          TicketTier?  @relation(fields: [tierId], references: [id], onDelete: SetNull)
   heldByUser    User?        @relation(fields: [heldByUserId], references: [id], onDelete: SetNull)
   bookedSeats   BookedSeat[]
   createdAt     DateTime     @default(now())
@@ -116,6 +146,7 @@ model Booking {
   userId      String
   eventId     String
   showtimeId  String
+  tierId      String?
   tickets     Int           @default(0)
   totalPrice  Decimal       @db.Decimal(10, 2)
   status      BookingStatus @default(CONFIRMED)
@@ -124,6 +155,7 @@ model Booking {
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   showtime    Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
+  tier        TicketTier?   @relation(fields: [tierId], references: [id], onDelete: SetNull)
   bookedSeats BookedSeat[]
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt

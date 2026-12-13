@@ -121,6 +121,17 @@ function buildRowsFromTiers(tiers: SeatTier[]): SeatRowConfig[] {
   return rows;
 }
 
+function getTierColor(name: string): string {
+  const tierName = name.toLowerCase();
+  if (/front|vip|royal|recliner/.test(tierName)) {
+    return "border-violet-400/70 bg-violet-500/15 text-foreground";
+  }
+  if (/middle|executive|standard/.test(tierName)) {
+    return "border-sky-400/70 bg-sky-500/15 text-foreground";
+  }
+  return "border-emerald-400/70 bg-emerald-500/15 text-foreground";
+}
+
 export function TheaterSeatMap({
   totalSeats,
   seatsAvailable,
@@ -216,7 +227,7 @@ export function TheaterSeatMap({
         disabled={isOccupied || maxReached || tierLocked}
         onClick={() => onToggleSeat(seatId, r.tierName)}
         aria-label={`Seat ${seatId} (${r.tierName})${isOccupied ? " occupied" : isSelected ? " selected" : ""}`}
-        className={`flex h-7 w-7 items-center justify-center rounded-md border text-[11px] font-medium tabular-nums transition-colors ${
+        className={`flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-medium tabular-nums transition-colors sm:h-7 sm:w-7 sm:text-[11px] ${
           isOccupied
             ? "cursor-not-allowed border-border/50 bg-muted/40 text-muted-foreground/50"
             : isSelected
@@ -268,6 +279,9 @@ export function TheaterSeatMap({
         : isHeldByMe
           ? "Held by you"
           : "Available";
+    const tierName = seat.tier?.name;
+    const priceLabel = `$${Number(seat.price ?? seat.tier?.price ?? ticketPrice).toFixed(2)}`;
+    const tierColor = tierName ? getTierColor(tierName) : "border-border bg-background text-foreground";
 
     return (
       <button
@@ -275,9 +289,10 @@ export function TheaterSeatMap({
         type="button"
         disabled={disabled}
         onClick={() => onToggleSeat(seat.id, null)}
-        aria-label={`Row ${seat.rowLabel} Seat ${seat.seatNumber} - ${statusLabel}${isSelected ? " (Selected)" : ""}`}
+        aria-label={`Row ${seat.rowLabel} Seat ${seat.seatNumber} - ${statusLabel}${tierName ? ` - ${tierName} ${priceLabel}` : ` - ${priceLabel}`}${isSelected ? " (Selected)" : ""}`}
         aria-pressed={isSelected}
-        className={`flex h-7 w-7 items-center justify-center rounded-md border text-[11px] font-medium tabular-nums transition-colors ${
+        title={`${tierName ? `${tierName} · ` : ""}${priceLabel} · ${statusLabel}`}
+        className={`flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-medium tabular-nums transition-colors sm:h-7 sm:w-7 sm:text-[11px] ${
           isBooked
             ? "cursor-not-allowed border-border/50 bg-muted/40 text-muted-foreground/50"
             : isHeldByOther
@@ -286,7 +301,7 @@ export function TheaterSeatMap({
                 ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
                 : isHeldByMe
                   ? "border-amber-500 bg-amber-500/20 text-foreground hover:border-indigo-500"
-                  : "border-border bg-background text-foreground hover:border-indigo-500"
+                  : `${tierColor} hover:border-indigo-500`
         } disabled:opacity-45`}
       >
         {isBooked ? (
@@ -301,33 +316,36 @@ export function TheaterSeatMap({
   }
 
   const seatSections = liveRows ? (
-    <div className="space-y-3 overflow-x-auto pb-1">
-      {liveRows.map(([rowLabel, rowSeats]) => {
-        const mid = Math.ceil(rowSeats.length / 2);
-        const left = rowSeats.slice(0, mid);
-        const right = rowSeats.slice(mid);
-        return (
-          <div
-            key={rowLabel}
-            className="flex min-w-max items-center justify-center gap-5"
-          >
-            <span className="w-10 text-right text-[11px] font-semibold text-muted-foreground">
-              {rowLabel}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {left.map((s) => renderLiveSeatButton(s))}
+    <div className="overflow-x-auto px-2 pb-1">
+      <div className="mx-auto flex w-max flex-col items-center space-y-2.5 sm:space-y-3">
+        {liveRows.map(([rowLabel, rowSeats]) => {
+          const mid = Math.ceil(rowSeats.length / 2);
+          const left = rowSeats.slice(0, mid);
+          const right = rowSeats.slice(mid);
+          return (
+            <div
+              key={rowLabel}
+              className="flex items-center justify-center gap-2 sm:gap-5"
+            >
+              <span className="w-5 text-right text-[10px] font-semibold text-muted-foreground sm:w-10 sm:text-[11px]">
+                {rowLabel}
+              </span>
+              <div className="flex items-center gap-1 sm:gap-1.5">
+                {left.map((s) => renderLiveSeatButton(s))}
+              </div>
+              {right.length > 0 && (
+                <>
+                  <div className="w-2 sm:w-5" aria-hidden="true" />
+                  <div className="flex items-center gap-1 sm:gap-1.5">
+                    {right.map((s) => renderLiveSeatButton(s))}
+                  </div>
+                </>
+              )}
+              <span className="w-5 md:hidden" aria-hidden="true" />
             </div>
-            {right.length > 0 && (
-              <>
-                <div className="w-5" aria-hidden="true" />
-                <div className="flex items-center gap-1.5">
-                  {right.map((s) => renderLiveSeatButton(s))}
-                </div>
-              </>
-            )}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   ) : seats !== undefined ? (
     <div className="py-8 text-center text-sm text-muted-foreground">
@@ -372,7 +390,13 @@ export function TheaterSeatMap({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground sm:gap-5 sm:text-xs">
+        {seatTiers?.map((tier) => (
+          <span key={tier.name} className="flex items-center gap-1.5">
+            <span className={`h-3.5 w-3.5 rounded-sm border ${getTierColor(tier.name)}`} />
+            {tier.name} · ${tier.price.toFixed(2)}
+          </span>
+        ))}
         <span className="flex items-center gap-1.5">
           <span className="h-3.5 w-3.5 rounded-sm border border-sky-400/60 bg-sky-500/15" />
           Best Seats
@@ -411,20 +435,20 @@ export function TheaterSeatMap({
 
     return (
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose?.()}>
-        <DialogContent className="fixed inset-0 top-0 left-0 flex h-screen w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-background p-0 shadow-none">
-          <DialogHeader className="shrink-0 border-b border-border bg-card px-6 py-4 text-center">
-            <DialogTitle className="text-center text-lg font-bold">
+        <DialogContent className="fixed inset-0 top-0 right-0 bottom-0 left-0 flex h-full max-h-full w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 shadow-none">
+          <DialogHeader className="shrink-0 border-b border-border bg-card px-10 py-3 text-center sm:px-6 sm:py-4">
+            <DialogTitle className="text-center text-base font-bold sm:text-lg">
               {eventName ?? "Select Seats"}
             </DialogTitle>
             {subtitleParts.length > 0 && (
-              <DialogDescription className="text-center text-xs">
+              <DialogDescription className="text-center text-[11px] sm:text-xs">
                 {subtitleParts.join(" · ")}
               </DialogDescription>
             )}
           </DialogHeader>
 
           {showtimes && showtimes.length > 0 && onSelectShowtime && (
-            <div className="shrink-0 border-b border-border bg-card/60 px-6 py-3">
+            <div className="shrink-0 border-b border-border bg-card/60 px-3 py-2.5 sm:px-6 sm:py-3">
               <div className="mx-auto flex max-w-5xl items-center gap-3 overflow-x-auto">
                 {typeof eventDate === "string" && eventDate && (
                   <span className="shrink-0 text-xs font-semibold text-muted-foreground">
@@ -457,12 +481,15 @@ export function TheaterSeatMap({
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-            <div className="mx-auto max-w-5xl">{seatSections}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-4 sm:px-8 sm:py-6">
+            <div className="mx-auto max-w-5xl space-y-5">
+              {seatSections}
+              <div className="pt-2 md:hidden">{screenLegend}</div>
+            </div>
           </div>
 
-          <div className="shrink-0 border-t border-border bg-card px-4 py-3 sm:px-8">
-            <div className="mx-auto max-w-5xl space-y-3">
+          <div className="shrink-0 border-t border-border bg-card px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-8 md:py-3">
+            <div className="mx-auto max-w-5xl space-y-2 md:space-y-3">
               {holdError && (
                 <div
                   role="alert"
@@ -471,8 +498,8 @@ export function TheaterSeatMap({
                   {holdError}
                 </div>
               )}
-              {screenLegend}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+              <div className="hidden md:block">{screenLegend}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 md:gap-3 md:border-t md:border-border/60 md:pt-3">
                 <div className="text-xs text-muted-foreground tabular-nums">
                   {selectedSeats.length > 0 ? (
                     <span>
@@ -492,7 +519,7 @@ export function TheaterSeatMap({
                   size="lg"
                   disabled={selectedSeats.length < 1 || isHolding || isDisabled}
                   onClick={onProceedToCheckout}
-                  className="rounded-full bg-zinc-900 px-6 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                  className="w-full rounded-full bg-zinc-900 px-6 text-white hover:bg-zinc-800 sm:w-auto dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                 >
                   {isHolding
                     ? "Holding Seats..."

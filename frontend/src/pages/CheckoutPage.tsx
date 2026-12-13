@@ -8,6 +8,7 @@ import { ImageWithTicketLoader } from '../components/ImageWithTicketLoader';
 import { Button } from '../components/ui/button';
 import { useAuth } from '../context/AuthContext';
 import { getCategoryVisual, type ShowtimeSlot } from '../lib/eventVisuals';
+import { CheckoutSkeleton } from './CheckoutSkeleton';
 
 export interface CheckoutLocationState {
   showtimeId?: string;
@@ -88,12 +89,7 @@ export function CheckoutPage() {
   }, [checkoutState?.holdExpiresAt, confirmedTotal]);
 
   if (isLoading) {
-    return (
-      <div className="mx-auto max-w-2xl space-y-4">
-        <div className="h-24 animate-pulse rounded-2xl bg-muted" />
-        <div className="h-64 animate-pulse rounded-2xl bg-muted" />
-      </div>
-    );
+    return <CheckoutSkeleton />;
   }
 
   if (error || !event) {

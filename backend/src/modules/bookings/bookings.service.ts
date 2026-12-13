@@ -1,75 +1,188 @@
-import { Prisma, type Booking, type BookingStatus, type Event } from '@prisma/client';
+import { Prisma, type Booking, type BookingStatus, type Event, type SeatingMode } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { buildSeatDefinitions, lockAndValidateSeatsForUser } from '../seats/seats.service.js';
+import type { BookTicketsInput } from './bookings.schema.js';
 
 interface LockedBookingRow {
   id: string;
   userId: string;
   eventId: string;
   showtimeId: string;
+  tierId: string | null;
   tickets: number;
   status: BookingStatus;
+}
+
+interface LockedShowtimeRow {
+  id: string;
+  eventId: string;
+  dateTime: Date;
+  seatsAvailable: number;
+}
+
+interface LockedTierRow {
+  id: string;
+  eventId: string;
+  showtimeId: string | null;
+  price: Prisma.Decimal;
+  seatsAvailable: number;
 }
 
 export async function bookTickets(
   userId: string,
   eventId: string,
-  showtimeId: string,
-  seatIds: string[],
+  input: BookTicketsInput,
 ) {
-  const uniqueSeatIds = [...new Set(seatIds)].sort();
-  if (uniqueSeatIds.length === 0 || uniqueSeatIds.length !== seatIds.length) {
-    throw new AppError(400, 'Please select valid, non-duplicate seats');
+  if ('seatIds' in input) {
+    const { showtimeId, seatIds } = input;
+    const uniqueSeatIds = [...new Set(seatIds)].sort();
+    if (uniqueSeatIds.length === 0 || uniqueSeatIds.length !== seatIds.length) {
+      throw new AppError(400, 'Please select valid, non-duplicate seats');
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const { event, lockedSeats } = await lockAndValidateSeatsForUser(tx, {
+        eventId,
+        showtimeId,
+        userId,
+        uniqueSeatIds,
+        now,
+        pastEventMessage: 'Cannot book tickets for a past showtime',
+      });
+
+      const totalPrice = lockedSeats.reduce(
+        (sum, seat) => sum.add(new Prisma.Decimal(seat.price ?? event.ticketPrice)),
+        new Prisma.Decimal(0),
+      );
+
+      await tx.seat.updateMany({
+        where: { id: { in: uniqueSeatIds } },
+        data: {
+          status: 'BOOKED',
+          heldByUserId: null,
+          holdExpiresAt: null,
+        },
+      });
+
+      const tierCounts = new Map<string, number>();
+      for (const seat of lockedSeats) {
+        if (seat.tierId) {
+          tierCounts.set(seat.tierId, (tierCounts.get(seat.tierId) ?? 0) + 1);
+        }
+      }
+      for (const [tierId, count] of tierCounts.entries()) {
+        await tx.ticketTier.update({
+          where: { id: tierId },
+          data: { seatsAvailable: { decrement: count } },
+        });
+      }
+
+      await tx.showtime.update({
+        where: { id: showtimeId },
+        data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
+      });
+
+      await tx.event.update({
+        where: { id: eventId },
+        data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
+      });
+
+      return tx.booking.create({
+        data: {
+          userId,
+          eventId,
+          showtimeId,
+          tickets: uniqueSeatIds.length,
+          totalPrice,
+          status: 'CONFIRMED',
+          bookedAt: now,
+          bookedSeats: {
+            create: uniqueSeatIds.map((seatId) => ({ eventId, showtimeId, seatId })),
+          },
+        },
+        include: {
+          bookedSeats: {
+            include: { seat: true },
+          },
+          event: true,
+          showtime: true,
+          tier: true,
+        },
+      });
+    });
   }
 
+  const { showtimeId, tierId, tickets } = input;
   return prisma.$transaction(async (tx) => {
     const now = new Date();
-    const { event, lockedSeats } = await lockAndValidateSeatsForUser(tx, {
-      eventId,
-      showtimeId,
-      userId,
-      uniqueSeatIds,
-      now,
-      pastEventMessage: 'Cannot book tickets for a past showtime',
+    const showtimes = await tx.$queryRaw<LockedShowtimeRow[]>`
+      SELECT id, "eventId", "dateTime", "seatsAvailable"
+      FROM "Showtime"
+      WHERE id = ${showtimeId}
+      FOR UPDATE
+    `;
+    const showtime = showtimes[0];
+    if (!showtime) {
+      throw new AppError(404, 'Showtime not found');
+    }
+    if (showtime.eventId !== eventId) {
+      throw new AppError(400, 'Showtime does not belong to this event');
+    }
+    if (showtime.dateTime <= now) {
+      throw new AppError(400, 'Cannot book tickets for a past showtime');
+    }
+
+    const event = await tx.event.findUnique({
+      where: { id: eventId },
+      select: { id: true, seatingMode: true, seatsAvailable: true },
     });
+    if (!event) {
+      throw new AppError(404, 'Event not found');
+    }
+    if (event.seatingMode !== 'TIER_ONLY') {
+      throw new AppError(400, 'Please select specific seats for seat-map events');
+    }
 
-    const totalPrice = lockedSeats.reduce(
-      (sum, seat) => sum.add(new Prisma.Decimal(seat.price ?? event.ticketPrice)),
-      new Prisma.Decimal(0),
-    );
+    const tiers = await tx.$queryRaw<LockedTierRow[]>`
+      SELECT id, "eventId", "showtimeId", price, "seatsAvailable"
+      FROM "TicketTier"
+      WHERE id = ${tierId}
+      FOR UPDATE
+    `;
+    const tier = tiers[0];
+    if (!tier || tier.eventId !== eventId || (tier.showtimeId && tier.showtimeId !== showtimeId)) {
+      throw new AppError(400, 'Invalid ticket tier for this showtime');
+    }
+    if (tier.seatsAvailable < tickets || showtime.seatsAvailable < tickets || event.seatsAvailable < tickets) {
+      throw new AppError(400, 'Not enough seats available in selected tier');
+    }
 
-    await tx.seat.updateMany({
-      where: { id: { in: uniqueSeatIds } },
-      data: {
-        status: 'BOOKED',
-        heldByUserId: null,
-        holdExpiresAt: null,
-      },
+    await tx.ticketTier.update({
+      where: { id: tier.id },
+      data: { seatsAvailable: { decrement: tickets } },
     });
-
     await tx.showtime.update({
       where: { id: showtimeId },
-      data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
+      data: { seatsAvailable: { decrement: tickets } },
     });
-
     await tx.event.update({
       where: { id: eventId },
-      data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
+      data: { seatsAvailable: { decrement: tickets } },
     });
 
+    const totalPrice = new Prisma.Decimal(tier.price).mul(tickets);
     return tx.booking.create({
       data: {
         userId,
         eventId,
         showtimeId,
-        tickets: uniqueSeatIds.length,
+        tierId: tier.id,
+        tickets,
         totalPrice,
         status: 'CONFIRMED',
         bookedAt: now,
-        bookedSeats: {
-          create: uniqueSeatIds.map((seatId) => ({ eventId, showtimeId, seatId })),
-        },
       },
       include: {
         bookedSeats: {
@@ -77,6 +190,7 @@ export async function bookTickets(
         },
         event: true,
         showtime: true,
+        tier: true,
       },
     });
   });
@@ -86,6 +200,7 @@ export async function addEventSeats(
   eventId: string,
   showtimeId: string,
   seats: number,
+  tierId?: string,
 ): Promise<Event> {
   return prisma.$transaction(async (tx) => {
     const showtimes = await tx.$queryRaw<Array<{ id: string; eventId: string }>>`
@@ -102,12 +217,41 @@ export async function addEventSeats(
       throw new AppError(400, 'Showtime does not belong to this event');
     }
 
-    const existingCount = await tx.seat.count({ where: { showtimeId } });
-    const newSeats = buildSeatDefinitions(seats, existingCount);
-
-    await tx.seat.createMany({
-      data: newSeats.map((s) => ({ ...s, eventId, showtimeId })),
+    const event = await tx.event.findUniqueOrThrow({
+      where: { id: eventId },
+      select: { id: true, seatingMode: true },
     });
+
+    let tierPrice: Prisma.Decimal | null = null;
+    if (tierId) {
+      const tier = await tx.ticketTier.findUnique({ where: { id: tierId } });
+      if (!tier || tier.eventId !== eventId || (tier.showtimeId && tier.showtimeId !== showtimeId)) {
+        throw new AppError(400, 'Invalid tier for this showtime');
+      }
+      tierPrice = tier.price;
+      await tx.ticketTier.update({
+        where: { id: tierId },
+        data: {
+          capacity: { increment: seats },
+          seatsAvailable: { increment: seats },
+        },
+      });
+    }
+
+    if (event.seatingMode === ('SEAT_MAP' as SeatingMode)) {
+      const existingCount = await tx.seat.count({ where: { showtimeId } });
+      const newSeats = buildSeatDefinitions(seats, existingCount);
+
+      await tx.seat.createMany({
+        data: newSeats.map((s) => ({
+          ...s,
+          price: tierPrice ?? s.price,
+          tierId: tierId ?? null,
+          eventId,
+          showtimeId,
+        })),
+      });
+    }
 
     await tx.showtime.update({
       where: { id: showtimeId },
@@ -123,6 +267,9 @@ export async function addEventSeats(
         showtimeSlots: {
           orderBy: { dateTime: 'asc' },
         },
+        ticketTiers: {
+          orderBy: { sortOrder: 'asc' },
+        },
       },
     });
   });
@@ -134,6 +281,7 @@ export async function getUserBookings(userId: string) {
     include: {
       event: true,
       showtime: true,
+      tier: true,
       bookedSeats: {
         include: { seat: true },
       },
@@ -145,7 +293,7 @@ export async function getUserBookings(userId: string) {
 export async function cancelBooking(userId: string, bookingId: string): Promise<Booking> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<LockedBookingRow[]>`
-      SELECT id, "userId", "eventId", "showtimeId", tickets, status
+      SELECT id, "userId", "eventId", "showtimeId", "tierId", tickets, status
       FROM "Booking"
       WHERE id = ${bookingId}
       FOR UPDATE
@@ -174,7 +322,7 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
 
     const bookedSeats = await tx.bookedSeat.findMany({
       where: { bookingId },
-      select: { seatId: true },
+      include: { seat: { select: { id: true, tierId: true } } },
     });
 
     if (bookedSeats.length > 0) {
@@ -189,6 +337,24 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
       });
       await tx.bookedSeat.deleteMany({
         where: { bookingId },
+      });
+
+      const tierCounts = new Map<string, number>();
+      for (const bs of bookedSeats) {
+        if (bs.seat.tierId) {
+          tierCounts.set(bs.seat.tierId, (tierCounts.get(bs.seat.tierId) ?? 0) + 1);
+        }
+      }
+      for (const [tierId, count] of tierCounts.entries()) {
+        await tx.ticketTier.update({
+          where: { id: tierId },
+          data: { seatsAvailable: { increment: count } },
+        });
+      }
+    } else if (booking.tierId) {
+      await tx.ticketTier.update({
+        where: { id: booking.tierId },
+        data: { seatsAvailable: { increment: booking.tickets } },
       });
     }
 
@@ -214,6 +380,8 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
           include: { seat: true },
         },
         event: true,
+        showtime: true,
+        tier: true,
       },
     });
   });

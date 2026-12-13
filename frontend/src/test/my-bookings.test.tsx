@@ -1,13 +1,14 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { renderWithProviders } from './renderWithProviders';
-import { MyBookingsPage } from '../pages/MyBookingsPage';
-import * as bookingsApi from '../api/bookings';
-import type { BookingItem } from '../types/api';
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithProviders } from "./renderWithProviders";
+import { MyBookingsPage } from "../pages/bookings/MyBookingsPage";
+import * as bookingsApi from "../api/bookings";
+import type { BookingItem } from "../types/api";
 
-vi.mock('../api/bookings', async () => {
-  const actual = await vi.importActual<typeof import('../api/bookings')>('../api/bookings');
+vi.mock("../api/bookings", async () => {
+  const actual =
+    await vi.importActual<typeof import("../api/bookings")>("../api/bookings");
   return {
     ...actual,
     fetchMyBookings: vi.fn(),
@@ -18,28 +19,46 @@ vi.mock('../api/bookings', async () => {
 const futureIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 const pastIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
-describe('MyBookingsPage', () => {
+describe("MyBookingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('displays seat labels, bookedAt timestamp, and cancels eligible confirmed bookings', async () => {
+  it("displays seat labels, bookedAt timestamp, and cancels eligible confirmed bookings", async () => {
     const confirmedBooking: BookingItem = {
-      id: 'bk-1',
-      userId: 'u-1',
-      eventId: 'evt-1',
+      id: "bk-1",
+      userId: "u-1",
+      eventId: "evt-1",
       tickets: 2,
       totalPrice: 100,
-      status: 'CONFIRMED',
-      bookedAt: '2026-12-12T10:00:00.000Z',
-      createdAt: '2026-12-12T10:00:00.000Z',
+      status: "CONFIRMED",
+      showtimeId: "show-1",
+      showtime: {
+        id: "show-1",
+        eventId: "evt-1",
+        dateTime: "2027-01-20T19:30:00.000Z",
+        label: "07:30 PM (Finals)",
+        seatsAvailable: 98,
+      },
+      tier: {
+        id: "tier-vip",
+        eventId: "evt-1",
+        showtimeId: "show-1",
+        name: "VIP",
+        price: 50,
+        capacity: 100,
+        seatsAvailable: 98,
+        sortOrder: 0,
+      },
+      bookedAt: "2026-12-12T10:00:00.000Z",
+      createdAt: "2026-12-12T10:00:00.000Z",
       event: {
-        id: 'evt-1',
-        eventCode: 'CONC-1',
-        name: 'Neon Sounds',
+        id: "evt-1",
+        eventCode: "CONC-1",
+        name: "Neon Sounds",
         description: null,
-        venue: 'Horizon Arena',
-        category: 'CONCERT',
+        venue: "Horizon Arena",
+        category: "CONCERT",
         imageUrl: null,
         dateTime: futureIso,
         ticketPrice: 50,
@@ -48,33 +67,33 @@ describe('MyBookingsPage', () => {
       },
       bookedSeats: [
         {
-          id: 'bs-1',
-          bookingId: 'bk-1',
-          eventId: 'evt-1',
-          seatId: 's-1',
+          id: "bs-1",
+          bookingId: "bk-1",
+          eventId: "evt-1",
+          seatId: "s-1",
           seat: {
-            id: 's-1',
-            eventId: 'evt-1',
-            rowLabel: 'A',
+            id: "s-1",
+            eventId: "evt-1",
+            rowLabel: "A",
             seatNumber: 1,
             price: 50,
-            status: 'BOOKED',
+            status: "BOOKED",
             heldByUserId: null,
             holdExpiresAt: null,
           },
         },
         {
-          id: 'bs-2',
-          bookingId: 'bk-1',
-          eventId: 'evt-1',
-          seatId: 's-2',
+          id: "bs-2",
+          bookingId: "bk-1",
+          eventId: "evt-1",
+          seatId: "s-2",
           seat: {
-            id: 's-2',
-            eventId: 'evt-1',
-            rowLabel: 'A',
+            id: "s-2",
+            eventId: "evt-1",
+            rowLabel: "A",
             seatNumber: 2,
             price: 50,
-            status: 'BOOKED',
+            status: "BOOKED",
             heldByUserId: null,
             holdExpiresAt: null,
           },
@@ -84,37 +103,65 @@ describe('MyBookingsPage', () => {
 
     const pastBooking: BookingItem = {
       ...confirmedBooking,
-      id: 'bk-2',
+      id: "bk-2",
       event: {
         ...confirmedBooking.event,
-        id: 'evt-2',
-        name: 'Past Show',
+        id: "evt-2",
+        name: "Past Show",
+        dateTime: pastIso,
+      },
+      showtime: {
+        ...confirmedBooking.showtime!,
+        eventId: "evt-2",
         dateTime: pastIso,
       },
       bookedSeats: [],
     };
 
-    vi.mocked(bookingsApi.fetchMyBookings).mockResolvedValue([confirmedBooking, pastBooking]);
+    vi.mocked(bookingsApi.fetchMyBookings).mockResolvedValue([
+      confirmedBooking,
+      pastBooking,
+    ]);
     vi.mocked(bookingsApi.cancelBookingApi).mockResolvedValue({
       ...confirmedBooking,
-      status: 'CANCELLED',
+      status: "CANCELLED",
       cancelledAt: new Date().toISOString(),
     });
 
     renderWithProviders(<MyBookingsPage />);
 
-    expect(await screen.findByText('Neon Sounds')).toBeInTheDocument();
+    expect(await screen.findByText("Neon Sounds")).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/07:30 PM \(Finals\)/).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/A1, A2/)).toBeInTheDocument();
     expect(screen.getAllByText(/Booked:/i).length).toBeGreaterThanOrEqual(1);
 
-    const cancelBtn = screen.getByRole('button', { name: /Cancel Booking/i });
-    const endedBtn = screen.getByRole('button', { name: /Event Ended/i });
+    const cancelBtn = screen.getAllByRole("button", {
+      name: /Cancel Booking/i,
+    })[0];
+    const endedBtn = screen.getByRole("button", { name: /Event Ended/i });
     expect(cancelBtn).toBeEnabled();
     expect(endedBtn).toBeDisabled();
 
+    await userEvent.click(
+      screen.getAllByRole("button", { name: /View ticket details/i })[0],
+    );
+    expect(
+      await screen.findByRole("dialog", { name: /Neon Sounds ticket/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /QR code for booking bk-1/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/VIP/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Horizon Arena/).length).toBeGreaterThanOrEqual(
+      1,
+    );
+
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(cancelBtn);
     await waitFor(() => {
-      expect(bookingsApi.cancelBookingApi).toHaveBeenCalledWith('bk-1');
+      expect(bookingsApi.cancelBookingApi).toHaveBeenCalledWith("bk-1");
     });
   });
 });
