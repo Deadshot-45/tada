@@ -140,7 +140,7 @@ export function MyBookingsPage() {
               </div>
 
               <div className="space-y-3 p-5">
-                <p className="flex items-center gap-2 text-sm text-foreground">
+                <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
                   <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span>{formatDateTime(showtimeDate)}</span>
                   {booking.showtime?.label && (
@@ -176,11 +176,12 @@ export function MyBookingsPage() {
                       ${Number(booking.totalPrice).toFixed(2)}
                     </span>
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => setActiveBooking(booking)}
+                      className="flex-1 sm:flex-initial"
                     >
                       View ticket details
                     </Button>
@@ -191,7 +192,7 @@ export function MyBookingsPage() {
                         isCancelled || isPast || cancelMutation.isPending
                       }
                       onClick={() => cancelMutation.mutate(booking.id)}
-                      className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="flex-1 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:flex-initial"
                     >
                       {isCancelled
                         ? "Cancelled"

@@ -1,33 +1,33 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { MapPin, Ticket } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import { fetchEvents } from '../../api/events';
-import { BookingModal } from '../../components/BookingModal';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Card } from '../../components/ui/card';
-import { Input } from '../../components/ui/input';
-import { useAuth } from '../../context/AuthContext';
-import { useDebounce } from '../../hooks/useDebounce';
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { MapPin, Ticket } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { fetchEvents } from "../../api/events";
+import { BookingModal } from "../../components/BookingModal";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { Input } from "../../components/ui/input";
+import { useAuth } from "../../context/AuthContext";
+import { useDebounce } from "../../hooks/useDebounce";
 import {
   formatOnwardsPrice,
   formatShortEventDate,
   getCategoryVisual,
   getEventImageUrl,
   isMovieEvent,
-} from '../../lib/eventVisuals';
-import type { EventItem, EventSearchFilters } from '../../types/api';
-import { EventLoading } from './EventLoading';
+} from "../../lib/eventVisuals";
+import type { EventItem, EventSearchFilters } from "../../types/api";
+import { EventLoading } from "./EventLoading";
 
 const EMPTY_FILTERS: EventSearchFilters = {
-  name: '',
-  venue: '',
-  category: '',
-  startDate: '',
-  endDate: '',
-  minPrice: '',
-  maxPrice: '',
+  name: "",
+  venue: "",
+  category: "",
+  startDate: "",
+  endDate: "",
+  minPrice: "",
+  maxPrice: "",
 };
 
 export function EventsPage() {
@@ -37,22 +37,29 @@ export function EventsPage() {
   const debouncedFilters = useDebounce(filters, 300);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
-  const { data: events = [], isLoading, error } = useQuery({
-    queryKey: ['events', debouncedFilters],
+  const {
+    data: events = [],
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["events", debouncedFilters],
     queryFn: () => fetchEvents(debouncedFilters),
   });
 
-  const updateFilter = (field: keyof EventSearchFilters, value: string): void => {
+  const updateFilter = (
+    field: keyof EventSearchFilters,
+    value: string,
+  ): void => {
     setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleBookClick = (event: EventItem): void => {
     if (!user) {
-      navigate('/login');
+      navigate("/login");
       return;
     }
     if (isMovieEvent(event.category)) {
-      navigate(`/events/${event.id}`);
+      navigate(`/events/${event.id}/book`);
       return;
     }
     setSelectedEvent(event);
@@ -61,7 +68,9 @@ export function EventsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-foreground">Upcoming Events</h1>
+        <h1 className="font-display text-2xl font-bold text-foreground">
+          Upcoming Events
+        </h1>
         <p className="text-sm text-muted-foreground">
           Search, filter, and book tickets in real time.
         </p>
@@ -71,55 +80,67 @@ export function EventsPage() {
         <Input
           type="text"
           placeholder="Search event name..."
-          value={filters.name ?? ''}
-          onChange={(e) => updateFilter('name', e.target.value)}
+          value={filters.name ?? ""}
+          onChange={(e) => updateFilter("name", e.target.value)}
         />
         <Input
           type="text"
           placeholder="Filter by venue..."
-          value={filters.venue ?? ''}
-          onChange={(e) => updateFilter('venue', e.target.value)}
+          value={filters.venue ?? ""}
+          onChange={(e) => updateFilter("venue", e.target.value)}
         />
         <Input
           type="text"
           placeholder="Exact category (e.g. TECH)"
-          value={filters.category ?? ''}
-          onChange={(e) => updateFilter('category', e.target.value)}
+          value={filters.category ?? ""}
+          onChange={(e) => updateFilter("category", e.target.value)}
         />
         <div className="flex gap-2">
           <Input
             type="number"
             min={0}
             placeholder="Min $"
-            value={filters.minPrice ?? ''}
-            onChange={(e) => updateFilter('minPrice', e.target.value)}
+            value={filters.minPrice ?? ""}
+            onChange={(e) => updateFilter("minPrice", e.target.value)}
             className="w-1/2"
           />
           <Input
             type="number"
             min={0}
             placeholder="Max $"
-            value={filters.maxPrice ?? ''}
-            onChange={(e) => updateFilter('maxPrice', e.target.value)}
+            value={filters.maxPrice ?? ""}
+            onChange={(e) => updateFilter("maxPrice", e.target.value)}
             className="w-1/2"
           />
         </div>
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <label className="text-xs font-medium text-muted-foreground">From</label>
-          <Input
-            type="date"
-            value={filters.startDate ?? ''}
-            onChange={(e) => updateFilter('startDate', e.target.value)}
-          />
-          <label className="text-xs font-medium text-muted-foreground">To</label>
-          <Input
-            type="date"
-            value={filters.endDate ?? ''}
-            onChange={(e) => updateFilter('endDate', e.target.value)}
-          />
+        <div className="grid grid-cols-1 gap-2 sm:col-span-2 sm:grid-cols-2">
+          <div className="flex items-center gap-2">
+            <label className="w-10 shrink-0 text-xs font-medium text-muted-foreground">
+              From
+            </label>
+            <Input
+              type="date"
+              value={filters.startDate ?? ""}
+              onChange={(e) => updateFilter("startDate", e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="w-10 shrink-0 text-xs font-medium text-muted-foreground">
+              To
+            </label>
+            <Input
+              type="date"
+              value={filters.endDate ?? ""}
+              onChange={(e) => updateFilter("endDate", e.target.value)}
+            />
+          </div>
         </div>
         <div className="flex justify-end sm:col-span-2">
-          <Button type="button" variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setFilters(EMPTY_FILTERS)}
+          >
             Reset Filters
           </Button>
         </div>
@@ -141,7 +162,7 @@ export function EventsPage() {
         </Card>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {events.map((event) => {
           const visual = getCategoryVisual(event.category);
           const imageUrl = event.imageUrl || getEventImageUrl(event.category);
@@ -162,7 +183,7 @@ export function EventsPage() {
                   alt={event.name}
                   loading="lazy"
                   onError={(e) => {
-                    e.currentTarget.style.display = 'none';
+                    e.currentTarget.style.display = "none";
                   }}
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
@@ -172,11 +193,17 @@ export function EventsPage() {
                     {event.category}
                   </Badge>
                   <span className="rounded-full bg-black/50 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur">
-                    {isPast ? 'Ended' : soldOut ? 'Sold out' : `${event.seatsAvailable} left`}
+                    {isPast
+                      ? "Ended"
+                      : soldOut
+                        ? "Sold out"
+                        : `${event.seatsAvailable} left`}
                   </span>
                 </div>
                 <div className="absolute right-3 bottom-3 left-3">
-                  <p className="font-mono text-[10px] text-white/75">{event.eventCode}</p>
+                  <p className="font-mono text-[10px] text-white/75">
+                    {event.eventCode}
+                  </p>
                   <h2 className="font-display text-lg font-bold text-white line-clamp-1">
                     {event.name}
                   </h2>
@@ -216,7 +243,7 @@ export function EventsPage() {
                     className="rounded-full px-4"
                   >
                     <Ticket className="mr-1.5 h-3.5 w-3.5" />
-                    {isPast ? 'Ended' : soldOut ? 'Sold Out' : 'Book'}
+                    {isPast ? "Ended" : soldOut ? "Sold Out" : "Book"}
                   </Button>
                 </div>
               </div>
@@ -226,7 +253,10 @@ export function EventsPage() {
       </div>
 
       {selectedEvent && (
-        <BookingModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />
+        <BookingModal
+          event={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+        />
       )}
     </div>
   );

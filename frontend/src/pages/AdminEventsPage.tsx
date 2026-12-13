@@ -489,7 +489,7 @@ export function AdminEventsPage() {
                 className="h-12 w-16 shrink-0 rounded-lg object-cover"
               />
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-foreground">
                     {event.name}{" "}
                     <span className="font-mono text-xs text-muted-foreground">
@@ -507,7 +507,7 @@ export function AdminEventsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <Input
                 type="number"
                 min={1}

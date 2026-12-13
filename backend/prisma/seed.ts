@@ -127,6 +127,11 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 22,
     totalSeats: 30,
     seatsAvailable: 30,
+    seatTiers: [
+      { name: 'Standard', seats: 10, price: 22 },
+      { name: 'Club', seats: 10, price: 30 },
+      { name: 'Recliner', seats: 10, price: 42 },
+    ],
     showtimes: [
       { id: '10am', time: '10:00 AM', format: '2D' },
       { id: '2pm', time: '02:00 PM', format: 'IMAX' },
@@ -145,6 +150,11 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 18,
     totalSeats: 30,
     seatsAvailable: 30,
+    seatTiers: [
+      { name: 'Club', seats: 10, price: 18 },
+      { name: 'Executive', seats: 10, price: 24 },
+      { name: 'Recliner', seats: 10, price: 35 },
+    ],
     showtimes: [
       { id: '9am', time: '09:30 AM', format: '3D' },
       { id: '1pm', time: '01:15 PM', format: '3D' },
@@ -163,6 +173,11 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     ticketPrice: 20,
     totalSeats: 30,
     seatsAvailable: 30,
+    seatTiers: [
+      { name: 'Classic', seats: 10, price: 20 },
+      { name: 'Club', seats: 10, price: 28 },
+      { name: 'Recliner', seats: 10, price: 40 },
+    ],
     showtimes: [
       { id: '11am', time: '11:00 AM', format: '2D' },
       { id: '3pm', time: '03:30 PM', format: '3D' },
@@ -285,28 +300,44 @@ async function main(): Promise<void> {
         },
       });
 
-      if (!isMovie) {
-        const existingTiers = await prisma.ticketTier.count({
-          where: { eventId: upserted.id, showtimeId: showtime.id },
-        });
-        if (existingTiers === 0) {
-          const tiersInput = eventFields.seatTiers?.length
-            ? eventFields.seatTiers
-            : [{ name: 'General', seats: upserted.totalSeats, price: Number(upserted.ticketPrice) }];
-          for (let i = 0; i < tiersInput.length; i++) {
-            const t = tiersInput[i];
-            await prisma.ticketTier.create({
-              data: {
-                eventId: upserted.id,
-                showtimeId: showtime.id,
-                name: t.name,
-                price: t.price,
-                capacity: t.seats,
-                seatsAvailable: t.seats,
-                sortOrder: i,
-              },
-            });
-          }
+      const tiersInput = eventFields.seatTiers?.length
+        ? eventFields.seatTiers
+        : [
+            {
+              name: 'General',
+              seats: isMovie ? 30 : upserted.totalSeats,
+              price: Number(upserted.ticketPrice),
+            },
+          ];
+
+      const existingTierRows = await prisma.ticketTier.findMany({
+        where: { eventId: upserted.id, showtimeId: showtime.id },
+        orderBy: { sortOrder: 'asc' },
+      });
+
+      const syncedTiers: Array<{ id: string; capacity: number; price: number }> = [];
+      for (let i = 0; i < tiersInput.length; i++) {
+        const t = tiersInput[i];
+        const existing = existingTierRows[i];
+        if (existing) {
+          const updatedTier = await prisma.ticketTier.update({
+            where: { id: existing.id },
+            data: { name: t.name, price: t.price, capacity: t.seats, sortOrder: i },
+          });
+          syncedTiers.push({ id: updatedTier.id, capacity: t.seats, price: t.price });
+        } else {
+          const tier = await prisma.ticketTier.create({
+            data: {
+              eventId: upserted.id,
+              showtimeId: showtime.id,
+              name: t.name,
+              price: t.price,
+              capacity: t.seats,
+              seatsAvailable: t.seats,
+              sortOrder: i,
+            },
+          });
+          syncedTiers.push({ id: tier.id, capacity: t.seats, price: t.price });
         }
       }
 
@@ -323,18 +354,41 @@ async function main(): Promise<void> {
             await prisma.seat.deleteMany({ where: { showtimeId: showtime.id } });
           }
         }
-        const currentSeats = await prisma.seat.count({ where: { showtimeId: showtime.id } });
-        if (currentSeats === 0 && upserted.totalSeats > 0) {
+        const currentSeatRows = await prisma.seat.findMany({
+          where: { showtimeId: showtime.id },
+          orderBy: [{ rowLabel: 'asc' }, { seatNumber: 'asc' }],
+          select: { id: true },
+        });
+        const tierByIndex: Array<{ id: string; price: number }> = [];
+        for (const t of syncedTiers) {
+          for (let k = 0; k < t.capacity; k++) tierByIndex.push({ id: t.id, price: t.price });
+        }
+
+        if (currentSeatRows.length === 0 && upserted.totalSeats > 0) {
           const seatCount = isMovie ? 30 : upserted.totalSeats;
           const definitions = buildSeatDefinitions(seatCount, 0, eventFields.seatTiers);
           await prisma.seat.createMany({
-            data: definitions.map((definition) => ({
+            data: definitions.map((definition, idx) => ({
               ...definition,
               eventId: upserted.id,
               showtimeId: showtime.id,
+              tierId: tierByIndex[idx]?.id ?? null,
+              price: tierByIndex[idx] ? tierByIndex[idx].price : definition.price,
             })),
             skipDuplicates: true,
           });
+        } else if (currentSeatRows.length > 0 && eventFields.seatTiers?.length) {
+          let offset = 0;
+          for (const t of syncedTiers) {
+            const sliceIds = currentSeatRows.slice(offset, offset + t.capacity).map((s) => s.id);
+            if (sliceIds.length > 0) {
+              await prisma.seat.updateMany({
+                where: { id: { in: sliceIds } },
+                data: { tierId: t.id, price: t.price },
+              });
+            }
+            offset += t.capacity;
+          }
         }
       }
     }

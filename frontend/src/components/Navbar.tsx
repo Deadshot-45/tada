@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Menu, Moon, Sun, Ticket, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Sun, Ticket, X } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 
 export function Navbar() {
   const { user, logout } = useAuth();
@@ -11,6 +19,8 @@ export function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -30,8 +40,14 @@ export function Navbar() {
     };
   }, [mobileMenuOpen]);
 
+  const openLogoutConfirm = (): void => {
+    setMobileMenuOpen(false);
+    setLogoutConfirmOpen(true);
+  };
+
   const handleLogout = (): void => {
     setMobileMenuOpen(false);
+    setLogoutConfirmOpen(false);
     logout();
     navigate('/login');
   };
@@ -127,13 +143,13 @@ export function Navbar() {
             {user ? (
               <div className="flex items-center gap-2.5">
                 <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-                  {user.name} ({user.role})
+                  {user.name}
                 </span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleLogout}
+                  onClick={openLogoutConfirm}
                   className="hidden sm:inline-flex"
                 >
                   Sign out
@@ -234,12 +250,12 @@ export function Navbar() {
             {user ? (
               <div className="space-y-3">
                 <p className="px-1 text-xs font-medium text-muted-foreground">
-                  Signed in as <span className="text-foreground">{user.name}</span> ({user.role})
+                  Signed in as <span className="text-foreground">{user.name}</span>
                 </p>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={handleLogout}
+                  onClick={openLogoutConfirm}
                   className="w-full"
                 >
                   Sign out
@@ -262,6 +278,82 @@ export function Navbar() {
           </div>
         </aside>
       </div>
+
+      <Dialog open={logoutConfirmOpen} onOpenChange={setLogoutConfirmOpen}>
+        <DialogContent className="max-w-sm overflow-hidden border-border/80 bg-card/95 p-0 shadow-2xl backdrop-blur-xl">
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.94, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.8 }}
+            className="relative"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-destructive/12 via-destructive/5 to-transparent"
+            />
+            <div className="relative px-6 pt-6 pb-5">
+              <motion.div
+                initial={shouldReduceMotion ? false : { scale: 0.72, rotate: -12 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 20, delay: 0.05 }}
+                className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive ring-1 ring-destructive/20 shadow-sm"
+              >
+                <LogOut className="h-5 w-5" />
+              </motion.div>
+
+              <DialogHeader className="space-y-2 text-left">
+                <DialogTitle className="text-lg font-bold tracking-tight">
+                  Sign out of Tada?
+                </DialogTitle>
+                <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
+                  You will need to sign in again to access your bookings or hold seats.
+                </DialogDescription>
+              </DialogHeader>
+
+              {user ? (
+                <motion.div
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, delay: 0.08 }}
+                  className="mt-4 flex items-center gap-3 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-2.5"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                    {(user.name || user.email || 'U').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {user.name}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {user.email}
+                    </p>
+                  </div>
+                </motion.div>
+              ) : null}
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-border/60 bg-muted/30 px-6 py-4 sm:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="sm:flex-1"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleLogout}
+                className="gap-2 shadow-sm sm:flex-1"
+              >
+                <LogOut className="h-4 w-4" />
+                Confirm sign out
+              </Button>
+            </div>
+          </motion.div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

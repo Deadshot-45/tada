@@ -202,7 +202,7 @@ export function TheaterSeatMap({
         grouped.set(r.tierName, { price: r.price, rows: [r] });
       }
     }
-    return Array.from(grouped.entries());
+    return Array.from(grouped.entries()).sort((a, b) => b[1].price - a[1].price);
   }, [rows]);
 
   const seatLimit =
@@ -246,7 +246,8 @@ export function TheaterSeatMap({
     if (!seats || seats.length === 0) return null;
     const grouped = new Map<string, SeatItem[]>();
     const sorted = [...seats].sort(
-      (a, b) => a.rowLabel.localeCompare(b.rowLabel) || a.seatNumber - b.seatNumber,
+      (a, b) =>
+        a.rowLabel.localeCompare(b.rowLabel) || a.seatNumber - b.seatNumber,
     );
     for (const s of sorted) {
       const list = grouped.get(s.rowLabel);
@@ -269,7 +270,9 @@ export function TheaterSeatMap({
     const isBooked = effectiveStatus === "BOOKED";
     const isSelected = selectedSeats.includes(seat.id);
     const maxReached =
-      maxTickets !== undefined && !isSelected && selectedSeats.length >= maxTickets;
+      maxTickets !== undefined &&
+      !isSelected &&
+      selectedSeats.length >= maxTickets;
     const disabled = isDisabled || isBooked || isHeldByOther || maxReached;
 
     const statusLabel = isBooked
@@ -281,7 +284,9 @@ export function TheaterSeatMap({
           : "Available";
     const tierName = seat.tier?.name;
     const priceLabel = `$${Number(seat.price ?? seat.tier?.price ?? ticketPrice).toFixed(2)}`;
-    const tierColor = tierName ? getTierColor(tierName) : "border-border bg-background text-foreground";
+    const tierColor = tierName
+      ? getTierColor(tierName)
+      : "border-border bg-background text-foreground";
 
     return (
       <button
@@ -315,37 +320,75 @@ export function TheaterSeatMap({
     );
   }
 
-  const seatSections = liveRows ? (
-    <div className="overflow-x-auto px-2 pb-1">
-      <div className="mx-auto flex w-max flex-col items-center space-y-2.5 sm:space-y-3">
-        {liveRows.map(([rowLabel, rowSeats]) => {
-          const mid = Math.ceil(rowSeats.length / 2);
-          const left = rowSeats.slice(0, mid);
-          const right = rowSeats.slice(mid);
-          return (
-            <div
-              key={rowLabel}
-              className="flex items-center justify-center gap-2 sm:gap-5"
-            >
-              <span className="w-5 text-right text-[10px] font-semibold text-muted-foreground sm:w-10 sm:text-[11px]">
-                {rowLabel}
-              </span>
-              <div className="flex items-center gap-1 sm:gap-1.5">
-                {left.map((s) => renderLiveSeatButton(s))}
-              </div>
-              {right.length > 0 && (
-                <>
-                  <div className="w-2 sm:w-5" aria-hidden="true" />
+  const liveSections = useMemo(() => {
+    if (!liveRows) return null;
+    const grouped = new Map<
+      string,
+      { price: number; rows: Array<[string, SeatItem[]]> }
+    >();
+    for (const [rowLabel, rowSeats] of liveRows) {
+      const firstSeat = rowSeats[0];
+      const tierName = firstSeat?.tier?.name ?? "";
+      const price = Number(
+        firstSeat?.price ?? firstSeat?.tier?.price ?? ticketPrice,
+      );
+      const key = tierName ? `${tierName}::${price}` : "__default__";
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.rows.push([rowLabel, rowSeats]);
+      } else {
+        grouped.set(key, { price, rows: [[rowLabel, rowSeats]] });
+      }
+    }
+    return Array.from(grouped.entries())
+      .map(([key, val]) => ({
+        tierName: key === "__default__" ? null : key.split("::")[0],
+        price: val.price,
+        rows: val.rows,
+      }))
+      .sort((a, b) => b.price - a.price);
+  }, [liveRows, ticketPrice]);
+
+  const seatSections = liveSections ? (
+    <div className="space-y-6 overflow-x-auto px-2 pb-1">
+      {liveSections.map((section) => (
+        <div key={section.tierName ?? "default"} className="space-y-2.5">
+          {section.tierName && (
+            <p className="text-center text-xs font-bold tracking-wider text-foreground uppercase tabular-nums">
+              {section.tierName} : ${section.price.toFixed(2)}
+            </p>
+          )}
+          <div className="mx-auto flex w-max flex-col items-center space-y-2.5 sm:space-y-3">
+            {section.rows.map(([rowLabel, rowSeats]) => {
+              const mid = Math.ceil(rowSeats.length / 2);
+              const left = rowSeats.slice(0, mid);
+              const right = rowSeats.slice(mid);
+              return (
+                <div
+                  key={rowLabel}
+                  className="flex items-center justify-center gap-2 sm:gap-5"
+                >
+                  <span className="w-5 text-right text-[10px] font-semibold text-muted-foreground sm:w-10 sm:text-[11px]">
+                    {rowLabel}
+                  </span>
                   <div className="flex items-center gap-1 sm:gap-1.5">
-                    {right.map((s) => renderLiveSeatButton(s))}
+                    {left.map((s) => renderLiveSeatButton(s))}
                   </div>
-                </>
-              )}
-              <span className="w-5 md:hidden" aria-hidden="true" />
-            </div>
-          );
-        })}
-      </div>
+                  {right.length > 0 && (
+                    <>
+                      <div className="w-2 sm:w-5" aria-hidden="true" />
+                      <div className="flex items-center gap-1 sm:gap-1.5">
+                        {right.map((s) => renderLiveSeatButton(s))}
+                      </div>
+                    </>
+                  )}
+                  <span className="w-5 md:hidden" aria-hidden="true" />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   ) : seats !== undefined ? (
     <div className="py-8 text-center text-sm text-muted-foreground">
@@ -393,7 +436,9 @@ export function TheaterSeatMap({
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground sm:gap-5 sm:text-xs">
         {seatTiers?.map((tier) => (
           <span key={tier.name} className="flex items-center gap-1.5">
-            <span className={`h-3.5 w-3.5 rounded-sm border ${getTierColor(tier.name)}`} />
+            <span
+              className={`h-3.5 w-3.5 rounded-sm border ${getTierColor(tier.name)}`}
+            />
             {tier.name} · ${tier.price.toFixed(2)}
           </span>
         ))}
@@ -430,7 +475,11 @@ export function TheaterSeatMap({
       totalPreview ?? (selectedSeats.length * ticketPrice).toFixed(2);
     const subtitleParts = [
       typeof eventDate === "string" && eventDate ? eventDate : null,
-      eventTime ? (eventVenue ? `${eventTime} at ${eventVenue}` : eventTime) : eventVenue,
+      eventTime
+        ? eventVenue
+          ? `${eventTime} at ${eventVenue}`
+          : eventTime
+        : eventVenue,
     ].filter(Boolean);
 
     return (
@@ -481,14 +530,15 @@ export function TheaterSeatMap({
             </div>
           )}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-4 sm:px-8 sm:py-6">
-            <div className="mx-auto max-w-5xl space-y-5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-4 sm:px-8 sm:py-6 md:block">
+            <div className="mx-auto my-auto w-full max-w-5xl space-y-5">
               {seatSections}
               <div className="pt-2 md:hidden">{screenLegend}</div>
             </div>
           </div>
 
-          <div className="shrink-0 border-t border-border bg-card px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-8 md:py-3">
+          <div className="shrink-0 border-t border-border bg-card px-3 py-3 sm:px-6 md:px-8 md:py-3.5">
+            {" "}
             <div className="mx-auto max-w-5xl space-y-2 md:space-y-3">
               {holdError && (
                 <div
@@ -504,14 +554,23 @@ export function TheaterSeatMap({
                   {selectedSeats.length > 0 ? (
                     <span>
                       <strong className="text-foreground">
-                        {selectedSeats.length} Seat{selectedSeats.length > 1 ? "s" : ""}
+                        {selectedSeats.length} Seat
+                        {selectedSeats.length > 1 ? "s" : ""}
                       </strong>{" "}
-                      ({(selectedSeatLabels && selectedSeatLabels.length > 0 ? selectedSeatLabels : selectedSeats).join(", ")})
-                      {selectedLanguage ? ` · ${selectedLanguage}` : ""} ·{" "}
-                      <strong className="text-foreground">${computedTotal}</strong>
+                      (
+                      {(selectedSeatLabels && selectedSeatLabels.length > 0
+                        ? selectedSeatLabels
+                        : selectedSeats
+                      ).join(", ")}
+                      ){selectedLanguage ? ` · ${selectedLanguage}` : ""} ·{" "}
+                      <strong className="text-foreground">
+                        ${computedTotal}
+                      </strong>
                     </span>
                   ) : (
-                    <span>Select one or more seats to continue to checkout.</span>
+                    <span>
+                      Select one or more seats to continue to checkout.
+                    </span>
                   )}
                 </div>
 

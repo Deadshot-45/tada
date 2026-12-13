@@ -95,4 +95,29 @@ describe('Auth & Role Navigation', () => {
     expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
     expect(document.body.style.overflow).toBe('');
   });
+
+  it('opens a confirmation dialog before signing out and only logs out when confirmed', async () => {
+    localStorage.setItem('tada_auth_token', 'jwt-user');
+    localStorage.setItem(
+      'tada_auth_user',
+      JSON.stringify({ id: 'u-1', name: 'Bob', email: 'bob@tada.dev', role: 'USER' }),
+    );
+
+    renderWithProviders(<Navbar />);
+
+    const signOutButtons = screen.getAllByRole('button', { name: /^Sign out$/i });
+    await userEvent.click(signOutButtons[0]);
+
+    expect(await screen.findByText(/Sign out of Tada\?/i)).toBeInTheDocument();
+    expect(localStorage.getItem('tada_auth_token')).toBe('jwt-user');
+
+    await userEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    expect(localStorage.getItem('tada_auth_token')).toBe('jwt-user');
+
+    await userEvent.click(screen.getAllByRole('button', { name: /^Sign out$/i })[0]);
+    const confirmBtn = await screen.findByRole('button', { name: /Confirm sign out/i });
+    await userEvent.click(confirmBtn);
+
+    expect(localStorage.getItem('tada_auth_token')).toBeNull();
+  });
 });

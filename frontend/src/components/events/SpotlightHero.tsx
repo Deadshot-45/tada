@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { formatOnwardsPrice, formatShortEventDate, getCategoryVisual } from '../../lib/eventVisuals';
 import type { EventItem } from '../../types/api';
@@ -21,6 +22,8 @@ export function SpotlightHero({
   onSelectIndex,
   onBook,
 }: SpotlightHeroProps) {
+  const shouldReduceMotion = useReducedMotion();
+
   if (isLoading && events.length === 0) {
     return (
       <section
@@ -93,7 +96,16 @@ export function SpotlightHero({
             </button>
           )}
 
-          <div className="grid flex-1 items-center gap-6 px-0 sm:px-8 md:grid-cols-[1.2fr_0.8fr] md:gap-8">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeHero.id}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              className="grid flex-1 items-center gap-6 px-0 sm:px-8 md:grid-cols-[1.2fr_0.8fr] md:gap-8"
+              style={{ perspective: '1000px' }}
+            >
             <div className="space-y-3 text-center md:space-y-4 md:text-left">
               <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-3 py-1 text-xs font-medium text-white/90 tabular-nums backdrop-blur md:border-border/80 md:bg-background/75 md:text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 md:bg-indigo-500" />
@@ -135,8 +147,12 @@ export function SpotlightHero({
               to={`/events/${activeHero.id}`}
               className="group hidden mx-auto w-full max-w-[260px] sm:w-64 md:block"
             >
-              <div
-                className={`relative flex aspect-[4/3] w-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br sm:aspect-[3/4] ${heroVisual.gradient} p-4 text-white shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:-translate-y-1 sm:p-5`}
+              <motion.div
+                initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.94, rotateY: 6 }}
+                animate={{ opacity: 1, scale: 1, rotateY: 0 }}
+                whileHover={shouldReduceMotion ? undefined : { y: -8, rotateY: -4, scale: 1.02 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+                className={`relative flex aspect-[4/3] w-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br sm:aspect-[3/4] ${heroVisual.gradient} p-4 text-white shadow-2xl ring-1 ring-white/15 sm:p-5`}
               >
                 <ImageWithTicketLoader
                   key={activeHero.imageUrl ?? activeHero.id}
@@ -174,9 +190,10 @@ export function SpotlightHero({
                     {activeHero.seatsAvailable} left
                   </span>
                 </div>
-              </div>
+              </motion.div>
             </Link>
-          </div>
+            </motion.div>
+          </AnimatePresence>
 
           {events.length > 1 && (
             <button

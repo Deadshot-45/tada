@@ -1,4 +1,5 @@
 import { MapPin, Ticket } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   formatOnwardsPrice,
@@ -12,10 +13,12 @@ import { Button } from "../ui/button";
 
 interface EventPosterCardProps {
   event: EventItem;
+  index?: number;
 }
 
-export function EventPosterCard({ event }: EventPosterCardProps) {
+export function EventPosterCard({ event, index = 0 }: EventPosterCardProps) {
   const navigate = useNavigate();
+  const shouldReduceMotion = useReducedMotion();
   const visual = getCategoryVisual(event.category);
   const isPast = new Date(event.dateTime) <= new Date();
   const soldOut = event.seatsAvailable <= 0;
@@ -24,7 +27,19 @@ export function EventPosterCard({ event }: EventPosterCardProps) {
   else if (soldOut) statusLabel = "Sold out";
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md">
+    <motion.article
+      layout={!shouldReduceMotion}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 20, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{
+        duration: 0.42,
+        delay: Math.min(index * 0.05, 0.35),
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      whileHover={shouldReduceMotion ? undefined : { y: -6, scale: 1.015 }}
+      whileTap={shouldReduceMotion ? undefined : { scale: 0.985 }}
+      className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-shadow hover:shadow-xl"
+    >
       <Link
         to={`/events/${event.id}`}
         className={`relative flex aspect-[4/5] flex-col justify-between overflow-hidden bg-gradient-to-br ${visual.gradient} p-4 text-white`}
@@ -91,6 +106,6 @@ export function EventPosterCard({ event }: EventPosterCardProps) {
           </Button>
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

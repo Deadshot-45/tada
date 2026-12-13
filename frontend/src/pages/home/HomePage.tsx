@@ -97,7 +97,8 @@ export function HomePage() {
         onBook={handleBookClick}
       />
 
-      <section className="mx-auto max-w-7xl space-y-6 px-4">
+      <section className="mx-auto w-full max-w-[1600px] space-y-6 px-4 sm:px-6 lg:px-10 xl:max-w-none xl:px-12">
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
             All events
@@ -113,7 +114,6 @@ export function HomePage() {
             />
           </div>
         </div>
-
         <EventFiltersBar
           categories={categories}
           selectedCategory={selectedCategory}
@@ -127,7 +127,6 @@ export function HomePage() {
           onToggleUnderFifty={() => setUnderFifty((prev) => !prev)}
           onReset={resetFilters}
         />
-
         {isLoading && (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
@@ -135,7 +134,6 @@ export function HomePage() {
             ))}
           </div>
         )}
-
         {error && (
           <div
             role="alert"
@@ -144,7 +142,6 @@ export function HomePage() {
             Failed to load events. Please refresh and try again.
           </div>
         )}
-
         {!isLoading && !error && events.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
             No events match your selected filters.{" "}
@@ -159,10 +156,9 @@ export function HomePage() {
             )}
           </div>
         )}
-
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {events.map((event) => (
-            <EventPosterCard key={event.id} event={event} />
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+          {events.map((event, idx) => (
+            <EventPosterCard key={event.id} event={event} index={idx} />
           ))}
         </div>
       </section>
