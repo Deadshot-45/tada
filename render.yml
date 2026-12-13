@@ -8,7 +8,8 @@ services:
     region: singapore
     plan: free
     buildCommand: npm install --include=dev && npx prisma generate && npm run build
-    startCommand: DATABASE_URL="$(printf '%s' "$DATABASE_URL" | sed 's/-pooler\././')" npx prisma migrate deploy && npm run start
+    # Run `npx prisma migrate deploy` manually/in CI when adding migrations (preDeployCommand requires a paid Render plan)
+    startCommand: npm run start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
