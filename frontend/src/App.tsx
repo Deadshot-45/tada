@@ -2,16 +2,18 @@ import { lazy, Suspense } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   BrowserRouter,
-  Navigate,
   Route,
   Routes,
   useLocation,
 } from "react-router-dom";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
 import { TicketIconLoader, TicketPageLoader } from "./components/TicketLoader";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ProtectedRoute, PublicOnlyRoute } from "./components/auth/RouteGuards";
+import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
 const HomePage = lazy(() =>
   import("./pages/home/HomePage").then((m) => ({ default: m.HomePage })),
@@ -52,7 +54,7 @@ const AdminEventsPage = lazy(() =>
 function InnerLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-[calc(100vh-61px)] flex-col bg-background text-foreground">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col space-y-6 px-4 sm:px-6 lg:px-10 xl:max-w-none xl:px-12">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col space-y-6 px-4 sm:px-6 lg:px-10 py-6 xl:max-w-none xl:px-12">
         <Suspense
           fallback={<TicketIconLoader className="min-h-[40vh] rounded-2xl" />}
         >
@@ -64,12 +66,12 @@ function InnerLayout({ children }: { children: React.ReactNode }) {
 }
 
 function AppRoutes() {
-  const { user } = useAuth();
   const location = useLocation();
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <Suspense fallback={<TicketPageLoader />}>
+    <ErrorBoundary resetKey={location.pathname}>
+      <Suspense fallback={<TicketPageLoader />}>
       <AnimatePresence mode="wait">
         <motion.div
           key={location.pathname}
@@ -123,57 +125,71 @@ function AppRoutes() {
             <Route
               path="/login"
               element={
-                <InnerLayout>
-                  <LoginPage />
-                </InnerLayout>
+                <PublicOnlyRoute>
+                  <InnerLayout>
+                    <LoginPage />
+                  </InnerLayout>
+                </PublicOnlyRoute>
               }
             />
             <Route
               path="/register"
               element={
-                <InnerLayout>
-                  <RegisterPage />
-                </InnerLayout>
+                <PublicOnlyRoute>
+                  <InnerLayout>
+                    <RegisterPage />
+                  </InnerLayout>
+                </PublicOnlyRoute>
               }
             />
             <Route
               path="/bookings"
               element={
-                <InnerLayout>
-                  {user ? <MyBookingsPage /> : <Navigate to="/login" replace />}
-                </InnerLayout>
+                <ProtectedRoute>
+                  <InnerLayout>
+                    <MyBookingsPage />
+                  </InnerLayout>
+                </ProtectedRoute>
               }
             />
             <Route
               path="/admin"
               element={
-                <InnerLayout>
-                  {user?.role === "ADMIN" ? (
+                <ProtectedRoute requiredRole="ADMIN">
+                  <InnerLayout>
                     <AdminEventsPage />
-                  ) : (
-                    <Navigate to="/" replace />
-                  )}
+                  </InnerLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <InnerLayout>
+                  <NotFoundPage />
                 </InnerLayout>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </motion.div>
       </AnimatePresence>
     </Suspense>
+    </ErrorBoundary>
   );
 }
 
 export function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Navbar />
-          <AppRoutes />
-          <Footer />
-        </BrowserRouter>
-      </AuthProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Navbar />
+            <AppRoutes />
+            <Footer />
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
