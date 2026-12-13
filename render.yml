@@ -26,7 +26,7 @@ services:
 
   - type: web
     name: tada-frontend
-    runtime: node
+    runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
