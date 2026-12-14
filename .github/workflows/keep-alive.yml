@@ -9,13 +9,15 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    environment: production # Match your exact environment name from Settings > Environments
     steps:
       - name: Ping backend health endpoint
         env:
           HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL || secrets.BACKEND_HEALTH_URL }}
         run: |
           if [ -z "$HEALTH_URL" ]; then
-            echo "BACKEND_HEALTH_URL repository variable or secret is not set."
+            echo "BACKEND_HEALTH_URL variable or secret is not set."
             exit 1
           fi
           curl -fsS --max-time 30 "$HEALTH_URL"
+        
