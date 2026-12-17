@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   AUTH_COOKIE_NAME,
+  clearAuthCookie,
   getAuthCookieOptions,
   requireAuth,
 } from '../../middleware/auth.js';
@@ -32,8 +33,7 @@ authRouter.post('/login', authRateLimiter, validateBody(loginSchema), async (req
 });
 
 authRouter.post('/logout', (_req, res) => {
-  const { maxAge: _maxAge, ...clearOptions } = getAuthCookieOptions();
-  res.clearCookie(AUTH_COOKIE_NAME, clearOptions);
+  clearAuthCookie(res);
   res.status(200).json({ message: 'Logged out' });
 });
 

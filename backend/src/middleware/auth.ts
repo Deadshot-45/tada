@@ -24,6 +24,11 @@ export function getAuthCookieOptions(): CookieOptions {
   };
 }
 
+export function clearAuthCookie(res: Response): void {
+  const { maxAge: _maxAge, ...clearOptions } = getAuthCookieOptions();
+  res.clearCookie(AUTH_COOKIE_NAME, clearOptions);
+}
+
 export function extractCookieToken(cookieHeader: string | undefined, name: string): string | null {
   if (!cookieHeader) return null;
   const pairs = cookieHeader.split(';');
@@ -65,7 +70,7 @@ function isValidRole(role: unknown): role is Role {
   return role === 'USER' || role === 'ADMIN';
 }
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   const cookieToken = extractCookieToken(req.headers.cookie, AUTH_COOKIE_NAME);
   const header = req.headers.authorization;
   const bearerToken =
@@ -73,7 +78,12 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   const token = cookieToken || bearerToken;
 
   if (!token) {
-    next(new AppError(401, 'Authentication required'));
+    const isMeEndpoint = req.path === '/me' || req.originalUrl?.split('?')[0].endsWith('/auth/me');
+    next(
+      isMeEndpoint
+        ? new AppError(401, 'Session expired', 'SESSION_EXPIRED')
+        : new AppError(401, 'Authentication required'),
+    );
     return;
   }
 
@@ -100,7 +110,14 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     };
     req.user = user;
     next();
-  } catch {
+  } catch (err) {
+    if (err instanceof jwt.TokenExpiredError || (err as Error | undefined)?.name === 'TokenExpiredError') {
+      if (cookieToken) {
+        clearAuthCookie(res);
+      }
+      next(new AppError(401, 'Session expired', 'SESSION_EXPIRED'));
+      return;
+    }
     next(new AppError(401, 'Invalid or expired token'));
   }
 }

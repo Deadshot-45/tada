@@ -59,9 +59,11 @@ model Event {
   category       String
   images         Image[]
   dateTime       DateTime
-  startDate      DateTime?
-  endDate        DateTime?
-  ticketPrice    Decimal   @db.Decimal(10, 2)
+  startDate       DateTime?
+  endDate         DateTime?
+  releaseDate     DateTime?
+  durationMinutes Int?
+  ticketPrice     Decimal   @db.Decimal(10, 2)
   totalSeats     Int
   seatsAvailable Int
   seatTiers      Json?
@@ -148,11 +150,15 @@ model Booking {
   showtimeId  String
   tierId      String?
   tickets     Int           @default(0)
-  totalPrice  Decimal       @db.Decimal(10, 2)
-  status      BookingStatus @default(CONFIRMED)
-  bookedAt    DateTime      @default(now())
-  cancelledAt DateTime?
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  totalPrice     Decimal       @db.Decimal(10, 2)
+  status         BookingStatus @default(CONFIRMED)
+  bookedAt       DateTime      @default(now())
+  cancelledAt    DateTime?
+  transactionId  String?
+  paymentMode    String?
+  paymentDetails String?
+  transactionAt  DateTime?
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   showtime    Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
   tier        TicketTier?   @relation(fields: [tierId], references: [id], onDelete: SetNull)

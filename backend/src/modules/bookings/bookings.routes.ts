@@ -1,11 +1,16 @@
-import { Router } from 'express';
-import { paginationQuerySchema } from '../../lib/pagination.js';
-import { requireAuth } from '../../middleware/auth.js';
-import { cancelBooking, getUserBookings, getUserBookingsPaginated } from './bookings.service.js';
+import { Router } from "express";
+import { paginationQuerySchema } from "../../lib/pagination.js";
+import { requireAuth } from "../../middleware/auth.js";
+import {
+  cancelBooking,
+  getBookingById,
+  getUserBookings,
+  getUserBookingsPaginated,
+} from "./bookings.service.js";
 
 export const bookingsRouter = Router();
 
-bookingsRouter.get('/me', requireAuth, async (req, res, next) => {
+bookingsRouter.get("/me", requireAuth, async (req, res, next) => {
   try {
     const pagination = paginationQuerySchema.parse(req.query);
     if (pagination.page !== undefined || pagination.limit !== undefined) {
@@ -20,7 +25,18 @@ bookingsRouter.get('/me', requireAuth, async (req, res, next) => {
   }
 });
 
-bookingsRouter.post('/:id/cancel', requireAuth, async (req, res, next) => {
+bookingsRouter.get("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const bookingId = String(req.params.id);
+    const booking = await getBookingById(req.user!.id, bookingId);
+    console.log(booking);
+    res.status(200).json({ booking });
+  } catch (err) {
+    next(err);
+  }
+});
+
+bookingsRouter.post("/:id", requireAuth, async (req, res, next) => {
   try {
     const bookingId = String(req.params.id);
     const booking = await cancelBooking(req.user!.id, bookingId);

@@ -2,12 +2,20 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
 const LEGACY_TOKEN_KEY = 'tada_auth_token';
 const USER_KEY = 'tada_auth_user';
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export class ApiError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
     this.name = 'ApiError';
   }
 }
@@ -41,10 +49,24 @@ export async function apiFetch<T>(
     headers,
   });
 
-  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    code?: string;
+  };
 
-  if (!response.ok) {
-    throw new ApiError(response.status, data.error ?? 'Request failed');
+  const isSessionExpired =
+    data.code === 'SESSION_EXPIRED' || data.error === 'SESSION_EXPIRED';
+
+  if (!response.ok || isSessionExpired) {
+    if (isSessionExpired) {
+      clearStoredAuth();
+      unauthorizedHandler?.();
+    }
+    throw new ApiError(
+      response.status,
+      data.error ?? 'Request failed',
+      data.code,
+    );
   }
 
   return data as T;

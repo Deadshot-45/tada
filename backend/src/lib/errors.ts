@@ -1,13 +1,16 @@
 import type { NextFunction, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
+import { logger } from './logger.js';
 
 export class AppError extends Error {
   readonly statusCode: number;
+  readonly code?: string;
 
-  constructor(statusCode: number, message: string) {
+  constructor(statusCode: number, message: string, code?: string) {
     super(message);
     this.statusCode = statusCode;
+    this.code = code;
     this.name = 'AppError';
   }
 }
@@ -19,7 +22,10 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({ error: err.message });
+    res.status(err.statusCode).json({
+      error: err.message,
+      ...(err.code ? { code: err.code } : {}),
+    });
     return;
   }
 
@@ -39,5 +45,8 @@ export function errorHandler(
     return;
   }
 
+  logger.error('Unhandled error', {
+    error: err instanceof Error ? err.message : String(err),
+  });
   res.status(500).json({ error: 'Internal server error' });
 }

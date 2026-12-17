@@ -1,9 +1,16 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   apiFetch,
   clearStoredAuth,
   getStoredUserJson,
   setStoredUser,
+  setUnauthorizedHandler,
 } from '../api/client';
 import type { AuthResponse, User } from '../types/api';
 
@@ -27,6 +34,15 @@ function parseStoredUser(): User | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => parseStoredUser());
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+    });
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, []);
 
   const setAuth = (auth: AuthResponse): void => {
     setStoredUser(JSON.stringify(auth.user));

@@ -16,6 +16,26 @@ import type {
   UpdateEventInput,
 } from './events.schema.js';
 
+export function isMovieEvent(category?: string | null): boolean {
+  if (!category) return false;
+  const normalized = category.trim().toUpperCase();
+  return normalized === 'MOVIE' || normalized === 'MOVIES';
+}
+
+export function resolveMovieReleaseDate(
+  category: string,
+  releaseDate: Date | null | undefined,
+): Date | null {
+  return isMovieEvent(category) ? (releaseDate ?? null) : null;
+}
+
+export function resolveMovieDurationMinutes(
+  category: string,
+  durationMinutes: number | null | undefined,
+): number | null {
+  return isMovieEvent(category) ? (durationMinutes ?? null) : null;
+}
+
 export function generateEventCode(category: string, dateTime: Date): string {
   const prefix =
     category
@@ -72,7 +92,7 @@ function parseTimeOnDate(baseDate: Date, timeStr: string): Date {
   return d;
 }
 
-function resolveShowtimeInputs(
+export function resolveShowtimeInputs(
   input: CreateEventInput,
 ): Array<{ dateTime: Date; label: string | null }> {
   if (input.showtimeSlots && input.showtimeSlots.length > 0) {
@@ -98,7 +118,7 @@ function resolveShowtimeInputs(
         const key = dt.toISOString();
         if (!seen.has(key)) {
           seen.add(key);
-          slots.push({ dateTime: dt, label: `${slot.time} (${slot.format})` });
+          slots.push({ dateTime: dt, label: slot.format.trim() });
         }
       }
       cursor.setUTCDate(cursor.getUTCDate() + 1);
@@ -150,6 +170,8 @@ function serializeEvent(
   const now = new Date();
   return {
     ...rest,
+    releaseDate: resolveMovieReleaseDate(event.category, event.releaseDate),
+    durationMinutes: resolveMovieDurationMinutes(event.category, event.durationMinutes),
     imageUrl: cover?.url ?? null,
     confirmedBookings: _count?.bookings ?? 0,
     spotlightTag: overrideTag !== undefined ? overrideTag : resolveSpotlightTag(event, now),
@@ -233,6 +255,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
           dateTime: input.dateTime,
           startDate: input.startDate ?? null,
           endDate: input.endDate ?? null,
+          releaseDate: resolveMovieReleaseDate(input.category, input.releaseDate),
+          durationMinutes: resolveMovieDurationMinutes(input.category, input.durationMinutes),
           ticketPrice: summary.ticketPrice,
           totalSeats: summary.totalSeats,
           seatsAvailable: summary.totalSeats * resolvedSlots.length,
@@ -305,15 +329,23 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
 }
 
 export async function updateEvent(id: string, input: UpdateEventInput): Promise<EventResponse> {
-  const { imageUrl, images, ...scalarData } = input;
+  const { imageUrl, images, releaseDate, durationMinutes, ...scalarData } = input;
   const hasImageUpdate = imageUrl !== undefined || images !== undefined;
   const nextImages = hasImageUpdate ? normalizeInputImages(imageUrl, images) : [];
+  const isNonMovieCategoryUpdate =
+    scalarData.category !== undefined && !isMovieEvent(scalarData.category);
+  const nextReleaseDate = isNonMovieCategoryUpdate ? null : releaseDate;
+  const nextDurationMinutes = isNonMovieCategoryUpdate ? null : durationMinutes;
 
   try {
     const updated = await prisma.event.update({
       where: { id },
       data: {
         ...scalarData,
+        ...(nextReleaseDate !== undefined ? { releaseDate: nextReleaseDate } : {}),
+        ...(nextDurationMinutes !== undefined
+          ? { durationMinutes: nextDurationMinutes }
+          : {}),
         ...(hasImageUpdate
           ? {
               images: {

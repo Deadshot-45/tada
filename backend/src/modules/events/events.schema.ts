@@ -67,6 +67,13 @@ export const createEventSchema = z.object({
   dateTime: z.coerce.date(),
   startDate: z.coerce.date().optional(),
   endDate: z.coerce.date().optional(),
+  releaseDate: z.coerce.date().optional(),
+  durationMinutes: z.coerce
+    .number()
+    .int('Duration must be a whole number of minutes')
+    .positive('Duration must be positive')
+    .max(1000)
+    .optional(),
   ticketPrice: z.coerce.number().nonnegative('Ticket price must be non-negative'),
   totalSeats: z.coerce.number().int('Total seats must be an integer').positive('Total seats must be positive'),
   seatingMode: z.enum(['SEAT_MAP', 'TIER_ONLY']).optional(),
@@ -87,6 +94,13 @@ export const updateEventSchema = z
     dateTime: z.coerce.date().optional(),
     startDate: z.coerce.date().optional(),
     endDate: z.coerce.date().optional(),
+    releaseDate: z.coerce.date().optional(),
+    durationMinutes: z.coerce
+      .number()
+      .int('Duration must be a whole number of minutes')
+      .positive('Duration must be positive')
+      .max(1000)
+      .optional(),
     ticketPrice: z.coerce.number().nonnegative().optional(),
     seatingMode: z.enum(['SEAT_MAP', 'TIER_ONLY']).optional(),
     seatTiers: z.array(seatTierSchema).min(1).optional(),

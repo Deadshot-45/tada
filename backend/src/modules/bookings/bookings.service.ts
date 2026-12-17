@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Prisma, type Booking, type BookingStatus, type Event, type SeatingMode } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
@@ -32,6 +33,29 @@ interface LockedTierRow {
   showtimeId: string | null;
   price: Prisma.Decimal;
   seatsAvailable: number;
+}
+
+export function generateTransactionId(): string {
+  const ts = Date.now().toString(36).toUpperCase();
+  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `TXN-${ts}-${rand}`;
+}
+
+export function buildBookingTransactionData(
+  input: Pick<BookTicketsInput, 'paymentMode' | 'paymentDetails'>,
+  now: Date,
+): {
+  transactionId: string;
+  paymentMode: string;
+  paymentDetails: string | null;
+  transactionAt: Date;
+} {
+  return {
+    transactionId: generateTransactionId(),
+    paymentMode: input.paymentMode?.trim() || 'CARD',
+    paymentDetails: input.paymentDetails?.trim() || null,
+    transactionAt: now,
+  };
 }
 
 export async function bookTickets(
@@ -107,6 +131,7 @@ export async function bookTickets(
           totalPrice,
           status: 'CONFIRMED',
           bookedAt: now,
+          ...buildBookingTransactionData(input, now),
           bookedSeats: {
             create: uniqueSeatIds.map((seatId) => ({ eventId, showtimeId, seatId })),
           },
@@ -192,6 +217,7 @@ export async function bookTickets(
         totalPrice,
         status: 'CONFIRMED',
         bookedAt: now,
+        ...buildBookingTransactionData(input, now),
       },
       include: {
         bookedSeats: {
@@ -320,6 +346,13 @@ export async function getUserBookingsPaginated(
     bookings,
     pagination: buildPaginationMeta(total, page, limit),
   };
+}
+
+export async function getBookingById(userId: string, bookingId: string) {
+  return prisma.booking.findUnique({
+    where: { id: bookingId, userId },
+    include: bookingListInclude,
+  });
 }
 
 export async function cancelBooking(userId: string, bookingId: string): Promise<Booking> {

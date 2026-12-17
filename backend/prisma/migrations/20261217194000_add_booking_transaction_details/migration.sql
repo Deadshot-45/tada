@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Booking" ADD COLUMN IF NOT EXISTS "transactionId" TEXT,
+ADD COLUMN IF NOT EXISTS "paymentMode" TEXT,
+ADD COLUMN IF NOT EXISTS "paymentDetails" TEXT,
+ADD COLUMN IF NOT EXISTS "transactionAt" TIMESTAMP(3);

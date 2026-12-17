@@ -25,6 +25,8 @@ interface SeedEvent {
   seatingMode?: SeatingMode;
   imageUrl: string;
   dateTime: Date;
+  releaseDate?: Date;
+  durationMinutes?: number;
   ticketPrice: number;
   totalSeats: number;
   seatsAvailable: number;
@@ -124,6 +126,8 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     category: 'MOVIE',
     imageUrl: '/images/events/interstellar-imax.jpg',
     dateTime: new Date('2027-02-20T18:30:00.000Z'),
+    releaseDate: new Date('2014-11-07T00:00:00.000Z'),
+    durationMinutes: 169,
     ticketPrice: 22,
     totalSeats: 30,
     seatsAvailable: 30,
@@ -147,6 +151,8 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     category: 'MOVIE',
     imageUrl: '/images/events/avengers-doomsday.jpg',
     dateTime: new Date('2027-03-05T19:00:00.000Z'),
+    releaseDate: new Date('2026-12-18T00:00:00.000Z'),
+    durationMinutes: 160,
     ticketPrice: 18,
     totalSeats: 30,
     seatsAvailable: 30,
@@ -170,6 +176,8 @@ const SAMPLE_EVENTS: SeedEvent[] = [
     category: 'MOVIE',
     imageUrl: '/images/events/dune-messiah.jpg',
     dateTime: new Date('2027-04-16T20:15:00.000Z'),
+    releaseDate: new Date('2026-12-18T00:00:00.000Z'),
+    durationMinutes: 165,
     ticketPrice: 20,
     totalSeats: 30,
     seatsAvailable: 30,
@@ -250,6 +258,8 @@ async function main(): Promise<void> {
         category: eventFields.category,
         seatingMode,
         dateTime: eventFields.dateTime,
+        releaseDate: eventFields.releaseDate ?? null,
+        durationMinutes: eventFields.durationMinutes ?? null,
         ticketPrice: eventFields.ticketPrice,
         totalSeats: eventFields.totalSeats,
         ...(isMovie ? { seatTiers: [] as unknown as object } : {}),
@@ -278,14 +288,12 @@ async function main(): Promise<void> {
             const dateTime = new Date(eventFields.dateTime);
             dateTime.setUTCDate(dateTime.getUTCDate() + dayOffset);
             dateTime.setUTCHours(hour, minute, 0, 0);
-            return { dateTime, label: `${slot.time} (${slot.format})` };
+            return { dateTime, label: slot.format };
           }),
         ).flat()
       : [{
           dateTime: upserted.dateTime,
-          label: eventFields.showtimes?.[0]
-            ? `${eventFields.showtimes[0].time} (${eventFields.showtimes[0].format})`
-            : 'Default',
+          label: eventFields.showtimes?.[0]?.format ?? 'Default',
         }];
 
     for (const schedule of schedules) {
