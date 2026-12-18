@@ -7,8 +7,6 @@ import type { TicketTierRecord } from '../types/api';
 const sampleTiers: TicketTierRecord[] = [
   {
     id: 'tier-front',
-    eventId: 'evt-1',
-    showtimeId: 'slot-1',
     name: 'Front',
     price: 85,
     capacity: 50,
@@ -17,8 +15,6 @@ const sampleTiers: TicketTierRecord[] = [
   },
   {
     id: 'tier-middle',
-    eventId: 'evt-1',
-    showtimeId: 'slot-1',
     name: 'Middle',
     price: 60,
     capacity: 100,
@@ -27,8 +23,6 @@ const sampleTiers: TicketTierRecord[] = [
   },
   {
     id: 'tier-back',
-    eventId: 'evt-1',
-    showtimeId: 'slot-1',
     name: 'Back',
     price: 45,
     capacity: 100,

@@ -85,41 +85,35 @@ describe("adaptive event booking", () => {
     const slots: ShowtimeRecord[] = [
       {
         id: "slot-1",
-        eventId: baseEvent.id,
         dateTime: future(2, 17),
         label: "05:00 PM (2D)",
         seatsAvailable: 2,
       },
       {
         id: "slot-2",
-        eventId: baseEvent.id,
         dateTime: future(2, 20),
         label: "08:00 PM (2D)",
         seatsAvailable: 2,
       },
       {
         id: "slot-3",
-        eventId: baseEvent.id,
         dateTime: future(3, 18),
         label: "06:00 PM (IMAX)",
         seatsAvailable: 1,
       },
       {
         id: "slot-4",
-        eventId: baseEvent.id,
         dateTime: future(3, 21),
         label: "09:00 PM (IMAX)",
         seatsAvailable: 1,
       },
     ];
     const seatFor = (
-      showtimeId: string,
+      _showtimeId: string,
       id: string,
       rowLabel: string,
     ): SeatItem => ({
       id,
-      eventId: baseEvent.id,
-      showtimeId,
       rowLabel,
       seatNumber: 1,
       price: 25,
@@ -193,7 +187,6 @@ describe("adaptive event booking", () => {
   it("books tier-only tickets with the selected tier and a quantity capped at availability", async () => {
     const showtime: ShowtimeRecord = {
       id: "tier-slot",
-      eventId: baseEvent.id,
       dateTime: future(2),
       label: "07:00 PM",
       seatsAvailable: 5,
@@ -210,8 +203,6 @@ describe("adaptive event booking", () => {
       tiers: [
         {
           id: "tier-front",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "Front",
           price: 100,
           capacity: 2,
@@ -220,8 +211,6 @@ describe("adaptive event booking", () => {
         },
         {
           id: "tier-middle",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "Middle",
           price: 70,
           capacity: 3,
@@ -230,8 +219,6 @@ describe("adaptive event booking", () => {
         },
         {
           id: "tier-back",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "Back",
           price: 40,
           capacity: 0,
@@ -292,7 +279,6 @@ describe("adaptive event booking", () => {
     userToken();
     const showtime: ShowtimeRecord = {
       id: "tier-slot",
-      eventId: baseEvent.id,
       dateTime: future(2),
       label: "07:00 PM",
       seatsAvailable: 3,
@@ -325,8 +311,6 @@ describe("adaptive event booking", () => {
       tiers: [
         {
           id: "vip",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "VIP",
           price: 120,
           capacity: 1,
@@ -335,8 +319,6 @@ describe("adaptive event booking", () => {
         },
         {
           id: "normal",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "Normal",
           price: 60,
           capacity: 2,
@@ -345,8 +327,6 @@ describe("adaptive event booking", () => {
         },
         {
           id: "food",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "With Food",
           price: 90,
           capacity: 1,
@@ -408,21 +388,18 @@ describe("adaptive event booking", () => {
     const slots: ShowtimeRecord[] = [
       {
         id: "past-slot",
-        eventId: baseEvent.id,
         dateTime: new Date(Date.now() - 60_000).toISOString(),
         label: "10:00 AM",
         seatsAvailable: 2,
       },
       {
         id: "active-slot",
-        eventId: baseEvent.id,
         dateTime: future(0, new Date().getHours() + 2),
         label: "08:00 PM",
         seatsAvailable: 2,
       },
       {
         id: "full-slot",
-        eventId: baseEvent.id,
         dateTime: future(2),
         label: "06:00 PM",
         seatsAvailable: 0,
@@ -460,7 +437,6 @@ describe("adaptive event booking", () => {
   it("shows a clear conflict message when a tier sells out during booking", async () => {
     const showtime: ShowtimeRecord = {
       id: "tier-slot",
-      eventId: baseEvent.id,
       dateTime: future(2),
       label: "07:00 PM",
       seatsAvailable: 3,
@@ -477,8 +453,6 @@ describe("adaptive event booking", () => {
       tiers: [
         {
           id: "tier-front",
-          eventId: baseEvent.id,
-          showtimeId: showtime.id,
           name: "Front",
           price: 50,
           capacity: 3,
@@ -507,7 +481,6 @@ describe("adaptive event booking", () => {
   it("shows sports seat positions with tier prices and holds a mixed-tier selection", async () => {
     const showtime: ShowtimeRecord = {
       id: "sports-slot",
-      eventId: baseEvent.id,
       dateTime: future(2),
       label: "07:00 PM",
       seatsAvailable: 2,
@@ -525,8 +498,6 @@ describe("adaptive event booking", () => {
     const seats: SeatItem[] = [
       {
         id: "ring-a1",
-        eventId: baseEvent.id,
-        showtimeId: showtime.id,
         rowLabel: "A",
         seatNumber: 1,
         price: null,
@@ -538,8 +509,6 @@ describe("adaptive event booking", () => {
       },
       {
         id: "upper-z1",
-        eventId: baseEvent.id,
-        showtimeId: showtime.id,
         rowLabel: "Z",
         seatNumber: 1,
         price: 40,
@@ -551,8 +520,6 @@ describe("adaptive event booking", () => {
       },
       {
         id: "upper-z2",
-        eventId: baseEvent.id,
-        showtimeId: showtime.id,
         rowLabel: "Z",
         seatNumber: 2,
         price: 40,
@@ -639,15 +606,12 @@ describe("adaptive event booking", () => {
   it("keeps a seat selection out of checkout when a concurrent hold conflicts", async () => {
     const showtime: ShowtimeRecord = {
       id: "conflict-slot",
-      eventId: baseEvent.id,
       dateTime: future(2),
       label: "07:00 PM",
       seatsAvailable: 1,
     };
     const seat: SeatItem = {
       id: "seat-conflict",
-      eventId: baseEvent.id,
-      showtimeId: showtime.id,
       rowLabel: "A",
       seatNumber: 1,
       price: 25,

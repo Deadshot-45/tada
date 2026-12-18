@@ -146,7 +146,7 @@ export function EventDetailPage() {
           {event.name}
         </h1>
         <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
-          {formatShortEventDate(event.dateTime)}
+          {formatShortEventDate(event.releaseDate || "N/A")}
           {isMovie && languages.length > 1 && (
             <span className="ml-2 text-muted-foreground">
               · {languages[0]} +{languages.length - 1} more
@@ -390,11 +390,10 @@ export function EventDetailPage() {
               <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <div>
                 <p className="text-sm font-semibold text-foreground">
-                  {formatShortEventDate(event.dateTime)}
+                  {formatShortEventDate(event.releaseDate || "N/A")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Free cancellation until event start time
-                </p>
+                  Free cancellation until event start time   </p>
               </div>
             </div>
           </div>

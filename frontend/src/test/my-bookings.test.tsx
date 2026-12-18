@@ -36,15 +36,12 @@ describe("MyBookingsPage", () => {
       showtimeId: "show-1",
       showtime: {
         id: "show-1",
-        eventId: "evt-1",
         dateTime: "2027-01-20T19:30:00.000Z",
         label: "07:30 PM (Finals)",
         seatsAvailable: 98,
       },
       tier: {
         id: "tier-vip",
-        eventId: "evt-1",
-        showtimeId: "show-1",
         name: "VIP",
         price: 50,
         capacity: 100,
@@ -74,7 +71,6 @@ describe("MyBookingsPage", () => {
           seatId: "s-1",
           seat: {
             id: "s-1",
-            eventId: "evt-1",
             rowLabel: "A",
             seatNumber: 1,
             price: 50,
@@ -90,7 +86,6 @@ describe("MyBookingsPage", () => {
           seatId: "s-2",
           seat: {
             id: "s-2",
-            eventId: "evt-1",
             rowLabel: "A",
             seatNumber: 2,
             price: 50,
@@ -113,7 +108,6 @@ describe("MyBookingsPage", () => {
       },
       showtime: {
         ...confirmedBooking.showtime!,
-        eventId: "evt-2",
         dateTime: pastIso,
       },
       bookedSeats: [],

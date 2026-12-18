@@ -80,7 +80,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       const next: UserLocation = {
         city,
         area,
-        filterByCity: location?.filterByCity ?? false,
+        filterByCity: location?.filterByCity ?? true,
       };
       await persistLocation(next);
       return { ok: true };
@@ -95,7 +95,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   }, [location?.filterByCity, persistLocation]);
 
   const setManualLocation = useCallback(
-    async (city: string, area: string | null, filterByCity = false) => {
+    async (city: string, area: string | null, filterByCity = true) => {
       const trimmedCity = city.trim();
       if (!trimmedCity) return;
       const trimmedArea = area?.trim() || null;

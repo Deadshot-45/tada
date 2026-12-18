@@ -66,7 +66,6 @@ export interface BookingListItemDto {
     id: string;
     eventCode: string;
     name: string;
-    description: string | null;
     venue: string;
     category: string;
     dateTime: Date;
@@ -106,7 +105,6 @@ export function toBookingListItemDto(booking: {
     id: string;
     eventCode: string;
     name: string;
-    description: string | null;
     venue: string;
     category: string;
     dateTime: Date;
@@ -142,7 +140,6 @@ export function toBookingListItemDto(booking: {
             id: booking.event.id,
             eventCode: booking.event.eventCode,
             name: booking.event.name,
-            description: booking.event.description,
             venue: booking.event.venue,
             category: booking.event.category,
             dateTime: booking.event.dateTime,

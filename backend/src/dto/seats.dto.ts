@@ -20,8 +20,6 @@ export interface SeatTierSummaryDto {
 
 export interface SeatResponseDto {
   id: string;
-  eventId: string;
-  showtimeId: string;
   rowLabel: string;
   seatNumber: number;
   price: unknown;
@@ -57,8 +55,6 @@ export function toSeatResponseDto(seat: {
 }): SeatResponseDto {
   return {
     id: seat.id,
-    eventId: seat.eventId,
-    showtimeId: seat.showtimeId,
     rowLabel: seat.rowLabel,
     seatNumber: seat.seatNumber,
     price: seat.price,

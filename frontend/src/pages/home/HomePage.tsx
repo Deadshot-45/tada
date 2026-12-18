@@ -10,8 +10,10 @@ import { EventPosterCard } from "../../components/events/EventPosterCard";
 import { SpotlightHero } from "../../components/events/SpotlightHero";
 import { Input } from "../../components/ui/input";
 import { useAuth } from "../../context/AuthContext";
+import { useUserLocation } from "../../context/LocationContext";
 import { useDebounce } from "../../hooks/useDebounce";
 import { useIntersectionObserver } from "../../hooks/useIntersectionObserver";
+import { filterEventsByCity } from "../../lib/location";
 import type { EventItem, EventSearchFilters } from "../../types/api";
 
 const QUICK_CATEGORIES = [
@@ -25,7 +27,10 @@ const QUICK_CATEGORIES = [
 
 export function HomePage() {
   const { user } = useAuth();
+  const { location } = useUserLocation();
   const navigate = useNavigate();
+
+  const selectedCity = location?.filterByCity ? location.city.trim() : "";
 
   const [heroIndex, setHeroIndex] = useState(0);
   const [searchText, setSearchText] = useState("");
@@ -41,12 +46,14 @@ export function HomePage() {
     if (selectedCategory) next.category = selectedCategory;
     if (selectedDate) next.startDate = selectedDate.toLocaleDateString("en-CA");
     if (underFifty) next.maxPrice = "50";
+    if (selectedCity) next.venue = selectedCity;
     return next;
-  }, [debouncedSearchText, selectedCategory, selectedDate, underFifty]);
+  }, [debouncedSearchText, selectedCategory, selectedDate, underFifty, selectedCity]);
 
   const { data: featuredEvents = [], isLoading: isSpotlightLoading } = useQuery({
-    queryKey: ["events", "spotlight"],
-    queryFn: () => fetchFeaturedEvents(5),
+    queryKey: ["events", "spotlight", selectedCity],
+    queryFn: () =>
+      selectedCity ? fetchFeaturedEvents(5, selectedCity) : fetchFeaturedEvents(5),
   });
 
   const {
@@ -65,10 +72,10 @@ export function HomePage() {
       lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
   });
 
-  const events = useMemo(
-    () => paginatedEvents?.pages.flatMap((page) => page.events) ?? [],
-    [paginatedEvents],
-  );
+  const events = useMemo(() => {
+    const raw = paginatedEvents?.pages.flatMap((page) => page.events) ?? [];
+    return selectedCity ? filterEventsByCity(raw, selectedCity) : raw;
+  }, [paginatedEvents, selectedCity]);
   const totalEvents =
     paginatedEvents?.pages[0]?.pagination.total ?? events.length;
 
@@ -171,7 +178,9 @@ export function HomePage() {
         )}
         {!isLoading && !error && events.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
-            No events match your selected filters.{" "}
+            {selectedCity
+              ? `No events available in ${selectedCity}.`
+              : "No events match your selected filters."}{" "}
             {hasActiveFilters && (
               <button
                 type="button"

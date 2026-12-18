@@ -12,6 +12,7 @@ import { Navbar } from "./components/Navbar";
 import { TicketIconLoader, TicketPageLoader } from "./components/TicketLoader";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/auth/RouteGuards";
 import { AuthProvider } from "./context/AuthContext";
+import { LocationProvider } from "./context/LocationContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
@@ -183,11 +184,13 @@ export function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <Navbar />
-            <AppRoutes />
-            <Footer />
-          </BrowserRouter>
+          <LocationProvider>
+            <BrowserRouter>
+              <Navbar />
+              <AppRoutes />
+              <Footer />
+            </BrowserRouter>
+          </LocationProvider>
         </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>

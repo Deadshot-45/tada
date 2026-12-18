@@ -9,8 +9,10 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { useAuth } from "../../context/AuthContext";
+import { useUserLocation } from "../../context/LocationContext";
 import { useDebounce } from "../../hooks/useDebounce";
 import { useIntersectionObserver } from "../../hooks/useIntersectionObserver";
+import { filterEventsByCity } from "../../lib/location";
 import {
   formatOnwardsPrice,
   formatShortEventDate,
@@ -35,9 +37,18 @@ const EAGER_CARD_COUNT = 10;
 
 export function EventsPage() {
   const { user } = useAuth();
+  const { location } = useUserLocation();
   const navigate = useNavigate();
   const [filters, setFilters] = useState<EventSearchFilters>(EMPTY_FILTERS);
   const debouncedFilters = useDebounce(filters, 300);
+
+  const selectedCity = location?.filterByCity ? location.city.trim() : "";
+  const effectiveFilters = useMemo<EventSearchFilters>(() => {
+    if (!selectedCity || debouncedFilters.venue?.trim()) {
+      return debouncedFilters;
+    }
+    return { ...debouncedFilters, venue: selectedCity };
+  }, [debouncedFilters, selectedCity]);
 
   const {
     data: paginatedEvents,
@@ -47,10 +58,10 @@ export function EventsPage() {
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: ["events", "paginated", debouncedFilters],
+    queryKey: ["events", "paginated", effectiveFilters],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
-      fetchEventsPage(debouncedFilters, {
+      fetchEventsPage(effectiveFilters, {
         page: pageParam,
         limit: EVENTS_PAGE_SIZE,
       }),
@@ -58,10 +69,10 @@ export function EventsPage() {
       lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
   });
 
-  const events = useMemo(
-    () => paginatedEvents?.pages.flatMap((page) => page.events) ?? [],
-    [paginatedEvents],
-  );
+  const events = useMemo(() => {
+    const raw = paginatedEvents?.pages.flatMap((page) => page.events) ?? [];
+    return selectedCity ? filterEventsByCity(raw, selectedCity) : raw;
+  }, [paginatedEvents, selectedCity]);
   const totalEvents =
     paginatedEvents?.pages[0]?.pagination.total ?? events.length;
 
@@ -186,7 +197,9 @@ export function EventsPage() {
 
       {!isLoading && !error && events.length === 0 && (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
-          No events match your current filters.
+          {selectedCity
+            ? `No events available in ${selectedCity}.`
+            : "No events match your current filters."}
         </Card>
       )}
 

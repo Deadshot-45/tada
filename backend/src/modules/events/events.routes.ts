@@ -42,7 +42,13 @@ eventsRouter.get("/featured", async (req, res, next) => {
   try {
     const rawLimit = Number(req.query.limit ?? 5);
     const limit = Number.isFinite(rawLimit) ? rawLimit : 5;
-    const events = await listFeaturedEvents(limit);
+    const rawVenue =
+      typeof req.query.venue === "string"
+        ? req.query.venue
+        : typeof req.query.location === "string"
+          ? req.query.location
+          : undefined;
+    const events = await listFeaturedEvents(limit, rawVenue);
     res.status(200).json({ events });
   } catch (err) {
     next(err);

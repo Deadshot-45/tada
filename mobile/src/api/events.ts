@@ -64,8 +64,12 @@ export async function fetchEventsPage(
   };
 }
 
-export async function fetchFeaturedEvents(limit = 5): Promise<EventItem[]> {
-  const data = await apiFetch<{ events: EventItem[] }>(`/events/featured?limit=${limit}`);
+export async function fetchFeaturedEvents(limit = 5, venue?: string): Promise<EventItem[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (venue?.trim()) {
+    params.set('venue', venue.trim());
+  }
+  const data = await apiFetch<{ events: EventItem[] }>(`/events/featured?${params.toString()}`);
   return data.events;
 }
 

@@ -119,7 +119,6 @@ export function EventBookingPage() {
     return [
       toNormalizedShowtime({
         id: event.id,
-        eventId: event.id,
         dateTime: event.dateTime,
         label: null,
         seatsAvailable: event.seatsAvailable,
@@ -192,7 +191,11 @@ export function EventBookingPage() {
   const { data: seatsPayload } = useQuery({
     queryKey: ["events", "seats", id, effectiveShowtimeId],
     queryFn: () => fetchEventSeats(id!, effectiveShowtimeId!),
-    enabled: Boolean(id && effectiveShowtimeId),
+    enabled: Boolean(
+      id &&
+        effectiveShowtimeId &&
+        (event?.seatingMode === "TIER_ONLY" || seatMapOpen),
+    ),
   });
 
   const seats = seatsPayload?.seats ?? [];
@@ -934,9 +937,8 @@ export function EventBookingPage() {
             <MapPin className="h-4 w-4 text-muted-foreground" />
             <h2 className="font-semibold text-foreground">{event.venue}</h2>
           </div>
-          <span className="text-xs text-muted-foreground">
-            {selectedLanguage} · {event.seatsAvailable} / {event.totalSeats}{" "}
-            seats available
+          <span className="text-xs text-emerald-500">
+            {event.seatsAvailable > 0 ? `Available seats (${event.seatsAvailable})` : 'Sold out'}
           </span>
         </div>
 

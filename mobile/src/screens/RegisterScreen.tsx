@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ApiError } from '../api/client';
+import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 import type { AppStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
@@ -19,6 +21,8 @@ type Props = NativeStackScreenProps<AppStackParamList, 'Register'>;
 
 export function RegisterScreen({ navigation }: Props) {
   const { register } = useAuth();
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,9 +55,15 @@ export function RegisterScreen({ navigation }: Props) {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
     >
-      <View style={styles.card}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.card}>
         <Text style={styles.brand}>TADA</Text>
         <Text style={styles.title}>Create account</Text>
         <Text style={styles.subtitle}>Book concerts, shows, and live experiences in seconds.</Text>
@@ -67,10 +77,14 @@ export function RegisterScreen({ navigation }: Props) {
           onChangeText={setName}
           placeholder="Jane Doe"
           placeholderTextColor={colors.textMuted}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => emailRef.current?.focus()}
         />
 
         <Text style={styles.label}>Email</Text>
         <TextInput
+          ref={emailRef}
           style={styles.input}
           value={email}
           onChangeText={setEmail}
@@ -78,16 +92,19 @@ export function RegisterScreen({ navigation }: Props) {
           placeholderTextColor={colors.textMuted}
           autoCapitalize="none"
           keyboardType="email-address"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
         />
 
         <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
+        <PasswordInput
+          ref={passwordRef}
           value={password}
           onChangeText={setPassword}
           placeholder="At least 6 characters"
-          placeholderTextColor={colors.textMuted}
-          secureTextEntry
+          returnKeyType="done"
+          onSubmitEditing={() => void handleSubmit()}
         />
 
         <Pressable
@@ -107,7 +124,8 @@ export function RegisterScreen({ navigation }: Props) {
             Already have an account? <Text style={styles.linkHighlight}>Sign in</Text>
           </Text>
         </Pressable>
-      </View>
+        </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -116,6 +134,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  scrollContent: {
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 20,
   },

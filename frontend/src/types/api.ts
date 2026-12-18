@@ -32,8 +32,6 @@ export interface SeatTier {
 
 export interface TicketTierRecord {
   id: string;
-  eventId: string;
-  showtimeId: string | null;
   name: string;
   price: string | number;
   capacity: number;
@@ -49,7 +47,6 @@ export interface EventShowtime {
 
 export interface ShowtimeRecord {
   id: string;
-  eventId: string;
   dateTime: string;
   label: string | null;
   seatsAvailable: number;
@@ -66,8 +63,6 @@ export interface EventItem {
   imageUrl: string | null;
   images?: EventImage[];
   dateTime: string;
-  startDate?: string | null;
-  endDate?: string | null;
   releaseDate?: string | null;
   durationMinutes?: number | null;
   ticketPrice: string | number;
@@ -77,14 +72,11 @@ export interface EventItem {
   ticketTiers?: TicketTierRecord[];
   showtimes?: EventShowtime[] | null;
   showtimeSlots?: ShowtimeRecord[];
-  confirmedBookings?: number;
   spotlightTag?: SpotlightTag | null;
 }
 
 export interface SeatItem {
   id: string;
-  eventId: string;
-  showtimeId?: string;
   rowLabel: string;
   seatNumber: number;
   price: string | number | null;
@@ -107,7 +99,7 @@ export interface BookingEventSummary {
   id: string;
   eventCode: string;
   name: string;
-  description: string | null;
+  description?: string | null;
   venue: string;
   category: string;
   dateTime: string;

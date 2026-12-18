@@ -25,7 +25,7 @@ import type { AppStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 import type { EventItem } from '../types/api';
 import { formatCurrency, formatDuration, formatEventDate } from '../utils/booking';
-import { formatLocationLabel } from '../utils/location';
+import { filterEventsByCity, formatLocationLabel } from '../utils/location';
 
 const CATEGORIES = ['All', 'Movie', 'Concert', 'Tech', 'Sports', 'Theatre', 'Conference'] as const;
 
@@ -48,12 +48,14 @@ export function EventsScreen() {
   const debouncedMaxPrice = useDebounce(maxPrice.trim(), 350);
   const debouncedCategory = useDebounce(selectedCategory, 250);
 
+  const selectedCity = location?.filterByCity ? location.city.trim() : '';
+
   const featuredQuery = useQuery({
-    queryKey: ['events', 'featured'],
-    queryFn: () => fetchFeaturedEvents(5),
+    queryKey: ['events', 'featured', selectedCity],
+    queryFn: () => fetchFeaturedEvents(5, selectedCity || undefined),
   });
 
-  const effectiveVenue = debouncedVenue || (location?.filterByCity ? location.city : '');
+  const effectiveVenue = debouncedVenue || selectedCity;
 
   const { data, isLoading, isRefetching, error, refetch } = useQuery({
     queryKey: [
@@ -77,7 +79,8 @@ export function EventsScreen() {
       ),
   });
 
-  const events = data?.events ?? [];
+  const rawEvents = data?.events ?? [];
+  const events = selectedCity ? filterEventsByCity(rawEvents, selectedCity) : rawEvents;
   const heroEvents = (featuredQuery.data?.length ? featuredQuery.data : events.slice(0, 3));
 
   useEffect(() => {
@@ -90,7 +93,7 @@ export function EventsScreen() {
 
   const hasActiveFilters = Boolean(
     debouncedSearch ||
-      effectiveVenue ||
+      debouncedVenue ||
       debouncedMinPrice ||
       debouncedMaxPrice ||
       debouncedCategory !== 'All',
@@ -201,7 +204,7 @@ export function EventsScreen() {
           <Text style={styles.metaText} numberOfLines={1}>
             {item.venue}
           </Text>
-          <Text style={styles.metaText}>{formatEventDate(item.dateTime)}</Text>
+          <Text style={styles.metaText}>{formatEventDate(item.releaseDate || "N/A")}</Text>
           {/*<Text style={styles.seatsLeft}>
             {item.seatsAvailable} / {item.totalSeats} seats left
           </Text>*/}
@@ -354,7 +357,11 @@ export function EventsScreen() {
           }
           ListEmptyComponent={
             <View style={styles.centered}>
-              <Text style={styles.emptyText}>No events matched your filters.</Text>
+              <Text style={styles.emptyText}>
+                {selectedCity
+                  ? `No events available in ${selectedCity}.`
+                  : 'No events matched your filters.'}
+              </Text>
             </View>
           }
         />

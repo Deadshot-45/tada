@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUserLocation } from '../context/LocationContext';
 import { colors } from '../theme/colors';
 
-const POPULAR_CITIES = ['Mumbai', 'Bengaluru', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'] as const;
+const POPULAR_CITIES = ['Indore', 'Mumbai', 'Bengaluru', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'] as const;
 
 interface LocationPickerModalProps {
   visible: boolean;
@@ -30,16 +32,17 @@ export function LocationPickerModal({ visible, onClose }: LocationPickerModalPro
     clearLocation,
   } = useUserLocation();
 
+  const areaRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [cityInput, setCityInput] = useState(location?.city ?? '');
   const [areaInput, setAreaInput] = useState(location?.area ?? '');
-  const [filterByCity, setFilterByCity] = useState(location?.filterByCity ?? false);
+  const [filterByCity, setFilterByCity] = useState(location?.filterByCity ?? true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
       setCityInput(location?.city ?? '');
       setAreaInput(location?.area ?? '');
-      setFilterByCity(location?.filterByCity ?? false);
+      setFilterByCity(location?.filterByCity ?? true);
       setError(null);
     }
   }, [visible, location]);
@@ -70,8 +73,16 @@ export function LocationPickerModal({ visible, onClose }: LocationPickerModalPro
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollBackdrop}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.card}>
           <View style={styles.headerRow}>
             <Text style={styles.title}>Choose Location</Text>
             <Pressable onPress={onClose} hitSlop={8}>
@@ -127,15 +138,21 @@ export function LocationPickerModal({ visible, onClose }: LocationPickerModalPro
             onChangeText={setCityInput}
             placeholder="e.g. Bengaluru"
             placeholderTextColor={colors.textMuted}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => areaRef.current?.focus()}
           />
 
           <Text style={styles.inputLabel}>Area / Neighborhood (optional)</Text>
           <TextInput
+            ref={areaRef}
             style={styles.input}
             value={areaInput}
             onChangeText={setAreaInput}
             placeholder="e.g. Indiranagar"
             placeholderTextColor={colors.textMuted}
+            returnKeyType="done"
+            onSubmitEditing={() => void handleSave()}
           />
 
           <View style={styles.switchRow}>
@@ -158,8 +175,9 @@ export function LocationPickerModal({ visible, onClose }: LocationPickerModalPro
               <Text style={styles.saveBtnText}>Save Location</Text>
             </Pressable>
           </View>
-        </View>
-      </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -168,6 +186,9 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.72)',
+  },
+  scrollBackdrop: {
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 20,
   },

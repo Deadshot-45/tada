@@ -42,3 +42,14 @@ export function formatLocationLabel(location: Pick<UserLocation, 'city' | 'area'
   }
   return location.area ? `${location.area}, ${location.city}` : location.city;
 }
+
+export function filterEventsByCity<T extends { venue: string }>(
+  events: T[],
+  city?: string | null,
+): T[] {
+  const normalized = city?.trim().toLowerCase();
+  if (!normalized) {
+    return events;
+  }
+  return events.filter((event) => event.venue.toLowerCase().includes(normalized));
+}

@@ -23,7 +23,6 @@ export interface EventImageDto {
 
 export interface ShowtimeDto {
   id: string;
-  eventId: string;
   dateTime: Date;
   label: string | null;
   seatsAvailable: number;
@@ -31,8 +30,6 @@ export interface ShowtimeDto {
 
 export interface TicketTierDto {
   id: string;
-  eventId: string;
-  showtimeId: string | null;
   name: string;
   price: unknown;
   capacity: number;
@@ -40,7 +37,7 @@ export interface TicketTierDto {
   sortOrder: number;
 }
 
-export interface EventResponseDto {
+export interface EventDetailDto {
   id: string;
   eventCode: string;
   name: string;
@@ -51,22 +48,45 @@ export interface EventResponseDto {
   imageUrl: string | null;
   images: EventImageDto[];
   dateTime: Date;
-  startDate: Date | null;
-  endDate: Date | null;
   releaseDate: Date | null;
   durationMinutes: number | null;
   ticketPrice: unknown;
   totalSeats: number;
   seatsAvailable: number;
   seatTiers: SeatTierInput[] | unknown | null;
-  ticketTiers: TicketTierDto[];
   showtimeSlots: ShowtimeDto[];
+}
+
+export interface EventResponseDto extends EventDetailDto {
+  startDate: Date | null;
+  endDate: Date | null;
+  ticketTiers: TicketTierDto[];
   confirmedBookings: number;
   spotlightTag: SpotlightTagDto | null;
 }
 
+export interface EventListItemDto {
+  id: string;
+  eventCode: string;
+  name: string;
+  description: string | null;
+  venue: string;
+  category: string;
+  seatingMode: SeatingMode;
+  imageUrl: string | null;
+  images?: EventImageDto[];
+  dateTime: Date;
+  releaseDate: Date | null;
+  durationMinutes: number | null;
+  ticketPrice: unknown;
+  totalSeats: number;
+  seatsAvailable: number;
+  showtimeSlots?: ShowtimeDto[];
+  spotlightTag: SpotlightTagDto | null;
+}
+
 export interface PaginatedEventsResponseDto {
-  events: EventResponseDto[];
+  events: EventListItemDto[];
   pagination: PaginationMeta;
 }
 
@@ -91,7 +111,6 @@ export function toShowtimeDto(showtime: {
 }): ShowtimeDto {
   return {
     id: showtime.id,
-    eventId: showtime.eventId,
     dateTime: showtime.dateTime,
     label: showtime.label,
     seatsAvailable: showtime.seatsAvailable,
@@ -110,8 +129,6 @@ export function toTicketTierDto(tier: {
 }): TicketTierDto {
   return {
     id: tier.id,
-    eventId: tier.eventId,
-    showtimeId: tier.showtimeId,
     name: tier.name,
     price: tier.price,
     capacity: tier.capacity,

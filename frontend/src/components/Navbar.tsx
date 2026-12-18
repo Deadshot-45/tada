@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { LogOut, Menu, Moon, Sun, Ticket, X } from 'lucide-react';
+import { LogOut, MapPin, Menu, Moon, Sun, Ticket, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useUserLocation } from '../context/LocationContext';
 import { useTheme } from '../context/ThemeContext';
+import { formatLocationLabel } from '../lib/location';
+import { LocationPickerModal } from './LocationPickerModal';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -15,11 +18,13 @@ import {
 
 export function Navbar() {
   const { user, logout } = useAuth();
+  const { location: userLocation } = useUserLocation();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -124,6 +129,27 @@ export function Navbar() {
           </div>
 
           <div className="flex items-center gap-2.5 text-sm">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setLocationPickerOpen(true)}
+              aria-label="Choose location"
+              className="hidden max-w-[190px] items-center gap-1.5 sm:inline-flex"
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+              <span className="truncate">{formatLocationLabel(userLocation)}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setLocationPickerOpen(true)}
+              aria-label="Choose location"
+              className="sm:hidden"
+            >
+              <MapPin className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -278,6 +304,11 @@ export function Navbar() {
           </div>
         </aside>
       </div>
+
+      <LocationPickerModal
+        open={locationPickerOpen}
+        onOpenChange={setLocationPickerOpen}
+      />
 
       <Dialog open={logoutConfirmOpen} onOpenChange={setLogoutConfirmOpen}>
         <DialogContent className="max-w-sm overflow-hidden border-border/80 bg-card/95 p-0 shadow-2xl backdrop-blur-xl">

@@ -60,11 +60,7 @@ export function EventBookingScreen({ route, navigation }: Props) {
 
   const seats = seatsQuery.data?.seats ?? [];
   const tiers: TicketTierRecord[] =
-    seatsQuery.data?.tiers ??
-    event?.ticketTiers?.filter(
-      (tier) => !selectedShowtimeId || tier.showtimeId === selectedShowtimeId,
-    ) ??
-    [];
+    seatsQuery.data?.tiers ?? event?.ticketTiers ?? [];
 
   useEffect(() => {
     if (tiers.length > 0 && !tiers.some((tier) => tier.id === selectedTierId)) {

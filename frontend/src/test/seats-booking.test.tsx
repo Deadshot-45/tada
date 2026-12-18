@@ -42,7 +42,6 @@ const mockEvent: EventItem = {
   showtimeSlots: [
     {
       id: "slot-1",
-      eventId: "evt-1",
       dateTime: day1Iso,
       label: "10:00 AM (IMAX)",
       seatsAvailable: 2,
@@ -53,7 +52,6 @@ const mockEvent: EventItem = {
 const mockSeats: SeatItem[] = [
   {
     id: "seat-a1",
-    eventId: "evt-1",
     rowLabel: "A",
     seatNumber: 1,
     price: 25,
@@ -63,7 +61,6 @@ const mockSeats: SeatItem[] = [
   },
   {
     id: "seat-a2",
-    eventId: "evt-1",
     rowLabel: "A",
     seatNumber: 2,
     price: 25,
@@ -73,7 +70,6 @@ const mockSeats: SeatItem[] = [
   },
   {
     id: "seat-a3",
-    eventId: "evt-1",
     rowLabel: "A",
     seatNumber: 3,
     price: 25,
@@ -230,7 +226,6 @@ describe("Seat Map, Hold & Booking Flow", () => {
       {
         ...mockSeats[0],
         id: "s1-a1",
-        showtimeId: "slot-1",
         rowLabel: "A",
         seatNumber: 1,
         status: "AVAILABLE",
@@ -240,7 +235,6 @@ describe("Seat Map, Hold & Booking Flow", () => {
       {
         ...mockSeats[0],
         id: "s2-b1",
-        showtimeId: "slot-2",
         rowLabel: "B",
         seatNumber: 1,
         status: "AVAILABLE",
@@ -290,13 +284,13 @@ describe("Seat Map, Hold & Booking Flow", () => {
     });
     await userEvent.click(screen.getByText(dayTwo).closest("button")!);
     await userEvent.click(screen.getByRole("button", { name: /06:30 PM/i }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Choose seats/i }),
+    );
 
     await waitFor(() => {
       expect(eventsApi.fetchEventSeats).toHaveBeenCalledWith("evt-1", "slot-2");
     });
-    await userEvent.click(
-      screen.getByRole("button", { name: /Choose seats/i }),
-    );
 
     expect(
       await screen.findByRole("button", { name: /Row B Seat 1 - Available/i }),
@@ -385,5 +379,40 @@ describe("Seat Map, Hold & Booking Flow", () => {
       name: /Event Ended|Sold Out/i,
     });
     expect(cta).toBeDisabled();
+  });
+
+  it("does not fetch seats until user clicks Choose seats to open TheaterSeatMap", async () => {
+    vi.mocked(eventsApi.fetchEventById).mockResolvedValue({
+      ...mockEvent,
+      seatingMode: "SEAT_MAP",
+    });
+    vi.mocked(eventsApi.fetchEventSeats).mockResolvedValue({
+      showtime: mockEvent.showtimeSlots![0],
+      seats: mockSeats,
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/events/:id/book" element={<EventBookingPage />} />
+      </Routes>,
+      { initialEntries: ["/events/evt-1/book"] },
+    );
+
+    const slotBtn = await screen.findByRole("button", {
+      name: /10:00 AM/i,
+    });
+    await userEvent.click(slotBtn);
+
+    const chooseBtn = await screen.findByRole("button", {
+      name: /Choose seats/i,
+    });
+    expect(eventsApi.fetchEventSeats).not.toHaveBeenCalled();
+
+    await userEvent.click(chooseBtn);
+
+    expect(eventsApi.fetchEventSeats).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByRole("button", { name: /Row A Seat 1 - Available/i }),
+    ).toBeInTheDocument();
   });
 });

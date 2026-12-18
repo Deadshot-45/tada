@@ -23,7 +23,6 @@ import {
 const sampleSeats: SeatItem[] = [
   {
     id: 's2',
-    eventId: 'e1',
     rowLabel: 'B',
     seatNumber: 2,
     price: 50,
@@ -33,7 +32,6 @@ const sampleSeats: SeatItem[] = [
   },
   {
     id: 's1',
-    eventId: 'e1',
     rowLabel: 'A',
     seatNumber: 2,
     price: 75,
@@ -43,7 +41,6 @@ const sampleSeats: SeatItem[] = [
   },
   {
     id: 's3',
-    eventId: 'e1',
     rowLabel: 'A',
     seatNumber: 1,
     price: null,
@@ -109,9 +106,9 @@ describe('booking utils', () => {
     const day2Afternoon = new Date(2026, 11, 21, 15, 0).toISOString();
 
     const groups = groupShowtimesByDate([
-      { id: 'st2', eventId: 'e1', dateTime: day1Evening, label: 'Night', seatsAvailable: 10 },
-      { id: 'st3', eventId: 'e1', dateTime: day2Afternoon, label: null, seatsAvailable: 10 },
-      { id: 'st1', eventId: 'e1', dateTime: day1Morning, label: 'Matinee', seatsAvailable: 10 },
+      { id: 'st2', dateTime: day1Evening, label: 'Night', seatsAvailable: 10 },
+      { id: 'st3', dateTime: day2Afternoon, label: null, seatsAvailable: 10 },
+      { id: 'st1', dateTime: day1Morning, label: 'Matinee', seatsAvailable: 10 },
     ]);
 
     expect(groups).toHaveLength(2);
@@ -123,9 +120,9 @@ describe('booking utils', () => {
     const langs = getEventLanguages('MOVIE');
     const halls = groupSlotsByCinemaHall(
       [
-        { id: 's1', eventId: 'e1', dateTime: '2026-12-20T14:00:00.000Z', label: 'PVR IMAX · Hindi', seatsAvailable: 12 },
-        { id: 's2', eventId: 'e1', dateTime: '2026-12-20T17:00:00.000Z', label: 'INOX Screen 2 · English', seatsAvailable: 8 },
-        { id: 's3', eventId: 'e1', dateTime: '2026-12-20T20:00:00.000Z', label: 'PVR IMAX · Hindi', seatsAvailable: 0 },
+        { id: 's1', dateTime: '2026-12-20T14:00:00.000Z', label: 'PVR IMAX · Hindi', seatsAvailable: 12 },
+        { id: 's2', dateTime: '2026-12-20T17:00:00.000Z', label: 'INOX Screen 2 · English', seatsAvailable: 8 },
+        { id: 's3', dateTime: '2026-12-20T20:00:00.000Z', label: 'PVR IMAX · Hindi', seatsAvailable: 0 },
       ],
       'Default Cinema',
       'Hindi',

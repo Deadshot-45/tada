@@ -13,6 +13,8 @@ import {
   toEventImageDto,
   toShowtimeDto,
   toTicketTierDto,
+  type EventDetailDto,
+  type EventListItemDto,
   type EventResponseDto,
   type SpotlightTagDto,
 } from '../../dto/events.dto.js';
@@ -67,15 +69,12 @@ function resolveSeatSummary(
   return { totalSeats: computedSeats, ticketPrice: minPrice };
 }
 
-const eventInclude = {
+const eventListInclude = {
   images: {
     orderBy: [{ isCover: 'desc' as const }, { createdAt: 'asc' as const }],
   },
   showtimeSlots: {
     orderBy: { dateTime: 'asc' as const },
-  },
-  ticketTiers: {
-    orderBy: { sortOrder: 'asc' as const },
   },
   _count: {
     select: {
@@ -83,6 +82,25 @@ const eventInclude = {
         where: { status: 'CONFIRMED' as const },
       },
     },
+  },
+};
+
+const eventDetailInclude = {
+  images: {
+    orderBy: [{ isCover: 'desc' as const }, { createdAt: 'asc' as const }],
+  },
+  showtimeSlots: {
+    orderBy: { dateTime: 'asc' as const },
+  },
+};
+
+const eventInclude = {
+  ...eventListInclude,
+  showtimeSlots: {
+    orderBy: { dateTime: 'asc' as const },
+  },
+  ticketTiers: {
+    orderBy: { sortOrder: 'asc' as const },
   },
 };
 
@@ -140,17 +158,20 @@ export function resolveShowtimeInputs(
 export type SpotlightTag = SpotlightTagDto;
 
 type EventWithImages = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
+type EventDetailPayload = Prisma.EventGetPayload<{ include: typeof eventDetailInclude }>;
+type EventListPayload = Prisma.EventGetPayload<{ include: typeof eventListInclude }>;
 
 export type EventResponse = EventResponseDto;
+export type EventListResponse = EventListItemDto;
 
-function computePopularityScore(event: EventWithImages): number {
+function computePopularityScore(event: EventListPayload): number {
   const confirmedBookings = event._count?.bookings ?? 0;
   const bookedSeats = Math.max(0, event.totalSeats - event.seatsAvailable);
   const occupancy = event.totalSeats > 0 ? bookedSeats / event.totalSeats : 0;
   return confirmedBookings * 10 + occupancy * 100;
 }
 
-function resolveSpotlightTag(event: EventWithImages, now: Date): SpotlightTag | null {
+function resolveSpotlightTag(event: EventListPayload, now: Date): SpotlightTag | null {
   if (event.dateTime <= now || event.seatsAvailable <= 0) {
     return null;
   }
@@ -162,6 +183,58 @@ function resolveSpotlightTag(event: EventWithImages, now: Date): SpotlightTag | 
   if (confirmedBookings >= 2 || occupancy >= 0.25) return 'TRENDING';
   if (confirmedBookings >= 1 || occupancy > 0) return 'POPULAR';
   return null;
+}
+
+function serializeEventListItem(
+  event: EventListPayload,
+  overrideTag?: SpotlightTag | null,
+): EventListItemDto {
+  const cover = (event.images ?? []).find((img) => img.isCover) ?? event.images?.[0];
+  const images = (event.images ?? []).map(toEventImageDto);
+  const now = new Date();
+  return {
+    id: event.id,
+    eventCode: event.eventCode,
+    name: event.name,
+    description: event.description ?? null,
+    venue: event.venue,
+    category: event.category,
+    seatingMode: event.seatingMode,
+    imageUrl: cover?.url ?? null,
+    images,
+    dateTime: event.dateTime,
+    releaseDate: resolveMovieReleaseDate(event.category, event.releaseDate),
+    durationMinutes: resolveMovieDurationMinutes(event.category, event.durationMinutes),
+    ticketPrice: event.ticketPrice,
+    totalSeats: event.totalSeats,
+    seatsAvailable: event.seatsAvailable,
+    showtimeSlots: (event.showtimeSlots ?? []).map(toShowtimeDto),
+    spotlightTag: overrideTag !== undefined ? overrideTag : resolveSpotlightTag(event, now),
+  };
+}
+
+function serializeEventDetail(event: EventDetailPayload): EventDetailDto {
+  const images = (event.images ?? []).map(toEventImageDto);
+  const cover = images.find((img) => img.isCover) ?? images[0];
+  return {
+    id: event.id,
+    eventCode: event.eventCode,
+    name: event.name,
+    description: event.description ?? null,
+    venue: event.venue,
+    category: event.category,
+    seatingMode: event.seatingMode,
+    imageUrl: cover?.url ?? null,
+    images,
+    dateTime: event.dateTime,
+    releaseDate: resolveMovieReleaseDate(event.category, event.releaseDate),
+    durationMinutes: resolveMovieDurationMinutes(event.category, event.durationMinutes),
+    ticketPrice: event.ticketPrice,
+    totalSeats: event.totalSeats,
+    seatsAvailable: event.seatsAvailable,
+    seatTiers: event.seatTiers ?? null,
+    showtimeSlots: (event.showtimeSlots ?? []).map(toShowtimeDto),
+  };
 }
 
 function serializeEvent(
@@ -390,23 +463,30 @@ export async function deleteEvent(id: string): Promise<void> {
   }
 }
 
-export async function listEvents(): Promise<EventResponse[]> {
+export async function listEvents(): Promise<EventListItemDto[]> {
   const events = await prisma.event.findMany({
-    include: eventInclude,
+    include: eventListInclude,
     orderBy: { dateTime: 'asc' },
   });
-  return events.map((event) => serializeEvent(event));
+  return events.map((event) => serializeEventListItem(event));
 }
 
-export async function listFeaturedEvents(limit = 5): Promise<EventResponse[]> {
+export async function listFeaturedEvents(
+  limit = 5,
+  venue?: string,
+): Promise<EventListItemDto[]> {
   const safeLimit = Math.min(20, Math.max(1, limit));
+  const trimmedVenue = venue?.trim();
   const now = new Date();
   const upcoming = await prisma.event.findMany({
     where: {
       dateTime: { gt: now },
       seatsAvailable: { gt: 0 },
+      ...(trimmedVenue
+        ? { venue: { contains: trimmedVenue, mode: 'insensitive' as const } }
+        : {}),
     },
-    include: eventInclude,
+    include: eventListInclude,
     orderBy: { dateTime: 'asc' },
   });
 
@@ -422,16 +502,16 @@ export async function listFeaturedEvents(limit = 5): Promise<EventResponse[]> {
 
   const popularOnly = scored.filter((item) => item.score > 0);
   if (popularOnly.length > 0) {
-    return popularOnly.slice(0, safeLimit).map(({ event }) => serializeEvent(event));
+    return popularOnly.slice(0, safeLimit).map(({ event }) => serializeEventListItem(event));
   }
 
   return scored
     .slice(0, safeLimit)
-    .map(({ event }) => serializeEvent(event, 'FEATURED'));
+    .map(({ event }) => serializeEventListItem(event, 'FEATURED'));
 }
 
 export interface PaginatedEventsResult {
-  events: EventResponse[];
+  events: EventListItemDto[];
   pagination: PaginationMeta;
 }
 
@@ -442,27 +522,27 @@ export async function listEventsPaginated(
   const [total, events] = await Promise.all([
     prisma.event.count(),
     prisma.event.findMany({
-      include: eventInclude,
+      include: eventListInclude,
       orderBy: { dateTime: 'asc' },
       skip,
       take: limit,
     }),
   ]);
   return {
-    events: events.map((event) => serializeEvent(event)),
+    events: events.map((event) => serializeEventListItem(event)),
     pagination: buildPaginationMeta(total, page, limit),
   };
 }
 
-export async function getEventById(id: string): Promise<EventResponse> {
+export async function getEventById(id: string): Promise<EventDetailDto> {
   const event = await prisma.event.findUnique({
     where: { id },
-    include: eventInclude,
+    include: eventDetailInclude,
   });
   if (!event) {
     throw new AppError(404, 'Event not found');
   }
-  return serializeEvent(event);
+  return serializeEventDetail(event);
 }
 
 function buildEventSearchWhere(filters: SearchEventsInput): Prisma.EventWhereInput {
@@ -493,14 +573,14 @@ function buildEventSearchWhere(filters: SearchEventsInput): Prisma.EventWhereInp
   return where;
 }
 
-export async function searchEvents(filters: SearchEventsInput): Promise<EventResponse[]> {
+export async function searchEvents(filters: SearchEventsInput): Promise<EventListItemDto[]> {
   const where = buildEventSearchWhere(filters);
   const events = await prisma.event.findMany({
     where,
-    include: eventInclude,
+    include: eventListInclude,
     orderBy: { dateTime: 'asc' },
   });
-  return events.map((event) => serializeEvent(event));
+  return events.map((event) => serializeEventListItem(event));
 }
 
 export async function searchEventsPaginated(
@@ -516,7 +596,7 @@ export async function searchEventsPaginated(
     prisma.event.count({ where }),
     prisma.event.findMany({
       where,
-      include: eventInclude,
+      include: eventListInclude,
       orderBy: { dateTime: 'asc' },
       skip,
       take: limit,
@@ -524,7 +604,7 @@ export async function searchEventsPaginated(
   ]);
 
   return {
-    events: events.map((event) => serializeEvent(event)),
+    events: events.map((event) => serializeEventListItem(event)),
     pagination: buildPaginationMeta(total, page, limit),
   };
 }

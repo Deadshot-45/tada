@@ -83,7 +83,7 @@ export function EventPosterCard({ event, index = 0 }: EventPosterCardProps) {
       <div className="flex flex-1 flex-col justify-between p-4">
         <div className="space-y-1">
           <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
-            {formatShortEventDate(event.dateTime)}
+            {formatShortEventDate(event.releaseDate || "N/A")}
           </p>
           <Link
             to={`/events/${event.id}`}
