@@ -3,24 +3,24 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f8fafc;
+  --background: #f1ede4;
   --foreground: #0f172a;
-  --card: #ffffff;
+  --card: #faf8f5;
   --card-foreground: #0f172a;
-  --popover: #ffffff;
+  --popover: #faf8f5;
   --popover-foreground: #0f172a;
   --primary: #ff5a26;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
+  --secondary: #e7e1d6;
   --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
+  --muted: #e7e1d6;
   --muted-foreground: #475569;
-  --accent: #f1f5f9;
+  --accent: #e7e1d6;
   --accent-foreground: #0f172a;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
+  --border: #dcd5c7;
+  --input: #cbbda8;
   --ring: #ff5a26;
   --brand-accent: #d97706;
 }

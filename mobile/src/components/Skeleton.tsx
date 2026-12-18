@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, type StyleProp, type ViewStyle } from 'react-native';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
 
 interface SkeletonBoxProps {
   width?: number | `${number}%`;
@@ -15,6 +15,7 @@ export function SkeletonBox({
   borderRadius = 8,
   style,
 }: SkeletonBoxProps) {
+  const { colors } = useTheme();
   const opacity = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {

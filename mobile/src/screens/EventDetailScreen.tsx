@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   Pressable,
   ScrollView,
@@ -12,8 +12,9 @@ import { fetchEventById } from "../api/events";
 import { EventPosterImage } from "../components/EventPosterImage";
 import { SkeletonBox } from "../components/Skeleton";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import type { AppStackParamList } from "../navigation/types";
-import { colors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 import {
   formatCurrency,
   formatDuration,
@@ -25,6 +26,8 @@ type Props = NativeStackScreenProps<AppStackParamList, "EventDetail">;
 export function EventDetailScreen({ route, navigation }: Props) {
   const { eventId } = route.params;
   const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const eventQuery = useQuery({
     queryKey: ["event", eventId],
@@ -162,7 +165,8 @@ export function EventDetailScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   wrapper: {
     flex: 1,
     backgroundColor: colors.background,
@@ -276,4 +280,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
   },
-});
+  });
+}

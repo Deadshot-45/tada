@@ -19,8 +19,9 @@ import {
 import { TheaterSeatMap } from "../components/TheaterSeatMap";
 import { SkeletonBox } from "../components/Skeleton";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import type { AppStackParamList } from "../navigation/types";
-import { colors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 import type { SeatItem, TicketTierRecord } from "../types/api";
 import {
   calculateSelectedSeatsTotal,
@@ -34,6 +35,8 @@ type Props = NativeStackScreenProps<AppStackParamList, "EventBooking">;
 export function EventBookingScreen({ route, navigation }: Props) {
   const { eventId, initialShowtimeId, language, hallName } = route.params;
   const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const queryClient = useQueryClient();
 
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
@@ -280,7 +283,8 @@ export function EventBookingScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -472,4 +476,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
   },
-});
+  });
+}

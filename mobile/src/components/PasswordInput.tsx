@@ -1,4 +1,4 @@
-import React, { forwardRef, useState, type ComponentRef } from 'react';
+import React, { forwardRef, useMemo, useState, type ComponentRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -7,12 +7,15 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import type { ThemeColors } from '../theme/colors';
 
 export type PasswordInputRef = ComponentRef<typeof TextInput>;
 
 export const PasswordInput = forwardRef<PasswordInputRef, Omit<TextInputProps, 'secureTextEntry'>>(
   function PasswordInput(props, ref) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const [visible, setVisible] = useState(false);
 
     return (
@@ -44,7 +47,8 @@ export const PasswordInput = forwardRef<PasswordInputRef, Omit<TextInputProps, '
   },
 );
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -65,4 +69,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-});
+  });
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -20,9 +20,10 @@ import { LocationPickerModal } from '../components/LocationPickerModal';
 import { SkeletonBox } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { useUserLocation } from '../context/LocationContext';
+import { useTheme } from '../context/ThemeContext';
 import { useDebounce } from '../hooks/useDebounce';
 import type { AppStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import type { ThemeColors } from '../theme/colors';
 import type { EventItem } from '../types/api';
 import { formatCurrency, formatDuration, formatEventDate } from '../utils/booking';
 import { filterEventsByCity, formatLocationLabel } from '../utils/location';
@@ -32,6 +33,8 @@ const CATEGORIES = ['All', 'Movie', 'Concert', 'Tech', 'Sports', 'Theatre', 'Con
 export function EventsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { location } = useUserLocation();
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const [search, setSearch] = useState('');
@@ -374,7 +377,8 @@ export function EventsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -651,17 +655,17 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   heroPrice: {
-    color: colors.textPrimary,
+    color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
   },
   heroTitle: {
-    color: colors.textPrimary,
+    color: '#ffffff',
     fontSize: 21,
     fontWeight: '800',
   },
   heroMeta: {
-    color: colors.textSecondary,
+    color: 'rgba(255, 255, 255, 0.82)',
     fontSize: 12,
     marginTop: 3,
   },
@@ -684,13 +688,13 @@ const styles = StyleSheet.create({
   heroSecondaryBtn: {
     backgroundColor: 'rgba(24, 24, 27, 0.85)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
   heroSecondaryText: {
-    color: colors.textPrimary,
+    color: '#ffffff',
     fontSize: 13,
     fontWeight: '600',
   },
@@ -710,4 +714,5 @@ const styles = StyleSheet.create({
     width: 18,
     backgroundColor: colors.primary,
   },
-});
+  });
+}

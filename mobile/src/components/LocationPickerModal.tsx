@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUserLocation } from '../context/LocationContext';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import type { ThemeColors } from '../theme/colors';
 
 const POPULAR_CITIES = ['Indore', 'Mumbai', 'Bengaluru', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'] as const;
 
@@ -24,6 +25,8 @@ interface LocationPickerModalProps {
 }
 
 export function LocationPickerModal({ visible, onClose }: LocationPickerModalProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const {
     location,
     isDetecting,
@@ -182,7 +185,8 @@ export function LocationPickerModal({ visible, onClose }: LocationPickerModalPro
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.72)',
@@ -326,4 +330,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-});
+  });
+}

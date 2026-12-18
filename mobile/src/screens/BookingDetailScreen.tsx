@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,8 +15,9 @@ import { cancelBookingApi, fetchBookingById } from "../api/bookings";
 import { ApiError } from "../api/client";
 import { EventPosterImage } from "../components/EventPosterImage";
 import { SkeletonBox } from "../components/Skeleton";
+import { useTheme } from "../context/ThemeContext";
 import type { AppStackParamList } from "../navigation/types";
-import { colors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 import {
   extractShowFormatLabel,
   formatCurrency,
@@ -32,8 +33,9 @@ import {
 type Props = NativeStackScreenProps<AppStackParamList, "BookingDetail">;
 
 export function BookingDetailScreen({ route }: Props) {
-  //const [booking, setBooking] = useState(route.params.booking);
   const { bookingId } = route.params;
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const queryClient = useQueryClient();
 
   const { data: booking, refetch: refetchBooking } = useQuery({
@@ -273,7 +275,8 @@ export function BookingDetailScreen({ route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -417,4 +420,5 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.5,
   },
-});
+  });
+}

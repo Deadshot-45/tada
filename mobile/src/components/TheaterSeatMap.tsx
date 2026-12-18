@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import type { ThemeColors } from '../theme/colors';
 import type { SeatItem } from '../types/api';
 import { formatCurrency, groupSeatsByRow } from '../utils/booking';
 
@@ -59,6 +60,8 @@ export function TheaterSeatMap({
   currentUserId,
   onToggleSeat,
 }: TheaterSeatMapProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const sections = useMemo(
     () => buildTierSections(seats, fallbackPrice),
     [seats, fallbackPrice],
@@ -168,7 +171,8 @@ export function TheaterSeatMap({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     marginTop: 12,
   },
@@ -296,4 +300,5 @@ const styles = StyleSheet.create({
   seatTextSelected: {
     color: colors.primaryText,
   },
-});
+  });
+}

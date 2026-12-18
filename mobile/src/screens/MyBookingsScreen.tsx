@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   Alert,
   FlatList,
@@ -16,13 +16,16 @@ import { cancelBookingApi, fetchMyBookingsPage } from "../api/bookings";
 import { ApiError } from "../api/client";
 import { SkeletonBox } from "../components/Skeleton";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import type { AppStackParamList } from "../navigation/types";
-import { colors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 import type { BookingItem } from "../types/api";
 import { formatCurrency, formatEventDate } from "../utils/booking";
 
 export function MyBookingsScreen() {
   const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation =
     useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const queryClient = useQueryClient();
@@ -192,7 +195,8 @@ export function MyBookingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -312,4 +316,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
-});
+  });
+}

@@ -14,13 +14,16 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { ApiError } from "../api/client";
 import { PasswordInput } from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import type { AppStackParamList } from "../navigation/types";
-import { colors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 
 type Props = NativeStackScreenProps<AppStackParamList, "Login">;
 
 export function LoginScreen({ navigation }: Props) {
   const { login } = useAuth();
+  const { colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -138,7 +141,8 @@ export function LoginScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -225,4 +229,5 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: "600",
   },
-});
+  });
+}

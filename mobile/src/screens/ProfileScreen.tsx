@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Alert,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -15,8 +16,9 @@ import { fetchMyBookingsPage } from '../api/bookings';
 import { DEFAULT_API_BASE_URL } from '../api/config';
 import { SkeletonBox } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import type { AppStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import type { ThemeColors } from '../theme/colors';
 
 function getInitials(name?: string): string {
   if (!name?.trim()) return 'T';
@@ -27,6 +29,8 @@ function getInitials(name?: string): string {
 
 export function ProfileScreen() {
   const { user, logout } = useAuth();
+  const { isDark, colors, toggleTheme } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
 
   const bookingsQuery = useQuery({
@@ -165,6 +169,27 @@ export function ProfileScreen() {
         ) : null}
       </View>
 
+      {/* Appearance */}
+      <View style={styles.menuCard}>
+        <Text style={styles.sectionLabel}>Appearance</Text>
+        <View style={styles.menuRow}>
+          <View style={styles.menuLeft}>
+            <Ionicons
+              name={isDark ? 'moon-outline' : 'sunny-outline'}
+              size={20}
+              color={colors.primary}
+            />
+            <Text style={styles.menuText}>{isDark ? 'Dark Mode' : 'Light Mode'}</Text>
+          </View>
+          <Switch
+            value={isDark}
+            onValueChange={() => void toggleTheme()}
+            trackColor={{ false: colors.surfaceElevated, true: 'rgba(245, 158, 11, 0.45)' }}
+            thumbColor={isDark ? colors.primary : colors.textMuted}
+          />
+        </View>
+      </View>
+
       {/* App & Connection */}
       <View style={styles.menuCard}>
         <Text style={styles.sectionLabel}>App & Connection</Text>
@@ -191,7 +216,8 @@ export function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -420,4 +446,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-});
+  });
+}

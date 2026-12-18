@@ -11,8 +11,9 @@ import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fetchEventById } from '../api/events';
 import { SkeletonBox } from '../components/Skeleton';
+import { useTheme } from '../context/ThemeContext';
 import type { AppStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import type { ThemeColors } from '../theme/colors';
 import {
   formatShowtimeOnly,
   getEventLanguages,
@@ -24,6 +25,8 @@ type Props = NativeStackScreenProps<AppStackParamList, 'CinemaHalls'>;
 
 export function CinemaHallsScreen({ route, navigation }: Props) {
   const { eventId } = route.params;
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const eventQuery = useQuery({
     queryKey: ['event', eventId],
@@ -232,7 +235,8 @@ export function CinemaHallsScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -398,4 +402,5 @@ const styles = StyleSheet.create({
   modalOptionTextActive: {
     color: colors.primary,
   },
-});
+  });
+}

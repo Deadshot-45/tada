@@ -1,9 +1,10 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { DarkTheme, NavigationContainer } from "@react-navigation/native";
+import { DarkTheme, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { BookingDetailScreen } from "../screens/BookingDetailScreen";
 import { CheckoutScreen } from "../screens/CheckoutScreen";
 import { CinemaHallsScreen } from "../screens/CinemaHallsScreen";
@@ -14,26 +15,15 @@ import { LoginScreen } from "../screens/LoginScreen";
 import { MyBookingsScreen } from "../screens/MyBookingsScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
-import { colors } from "../theme/colors";
 import { BlurView } from "expo-blur";
 import type { AppStackParamList, MainTabParamList } from "./types";
 
 const AppStack = createNativeStackNavigator<AppStackParamList>();
 const MainTab = createBottomTabNavigator<MainTabParamList>();
 
-const navTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: colors.background,
-    card: colors.surface,
-    text: colors.textPrimary,
-    border: colors.border,
-    primary: colors.primary,
-  },
-};
-
 function MainTabs() {
+  const { isDark, colors } = useTheme();
+
   return (
     <MainTab.Navigator
       screenOptions={({ route }) => ({
@@ -74,18 +64,18 @@ function MainTabs() {
         tabBarBackground: () => (
           <BlurView
             intensity={85}
-            tint="dark"
+            tint={isDark ? "dark" : "light"}
             style={{
               flex: 1,
               borderRadius: 28,
               overflow: "hidden",
-              backgroundColor: "rgba(12, 12, 12, 0.65)",
+              backgroundColor: colors.tabBlurBg,
             }}
           />
         ),
 
         tabBarActiveTintColor: "#FF8A00",
-        tabBarInactiveTintColor: "#999999",
+        tabBarInactiveTintColor: colors.textMuted,
 
         tabBarItemStyle: {
           justifyContent: "center",
@@ -130,10 +120,23 @@ function MainTabs() {
 
 export function RootNavigator() {
   const { isLoading } = useAuth();
+  const { isDark, colors } = useTheme();
+
+  const navTheme = {
+    ...(isDark ? DarkTheme : DefaultTheme),
+    colors: {
+      ...(isDark ? DarkTheme.colors : DefaultTheme.colors),
+      background: colors.background,
+      card: colors.surface,
+      text: colors.textPrimary,
+      border: colors.border,
+      primary: colors.primary,
+    },
+  };
 
   if (isLoading) {
     return (
-      <View style={styles.splash}>
+      <View style={[styles.splash, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
@@ -205,7 +208,6 @@ export function RootNavigator() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
-    backgroundColor: colors.background,
     alignItems: "center",
     justifyContent: "center",
   },
