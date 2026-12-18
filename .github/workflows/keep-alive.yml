@@ -2,20 +2,20 @@ name: Keep Render Backend Alive
 
 on:
   schedule:
-    # Runs at :00, :14, :28, :42, :56 every hour (max 14-minute gap)
     - cron: "*/14 * * * *"
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Ping backend health endpoint
         env:
           HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL || secrets.BACKEND_HEALTH_URL }}
         run: |
           if [ -z "$HEALTH_URL" ]; then
-            echo "BACKEND_HEALTH_URL repository variable or secret is not set."
+            echo "BACKEND_HEALTH_URL is not set in the production environment."
             exit 1
           fi
-          curl -fsS --max-time 30 "$HEALTH_URL"
+          curl -fsSL --max-time 60 "$HEALTH_URL"
