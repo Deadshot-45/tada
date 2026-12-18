@@ -248,6 +248,7 @@ describe("adaptive event booking", () => {
       tickets: 2,
       totalPrice: 200,
       status: "CONFIRMED",
+      bookedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       event: baseEvent,
     });
@@ -593,6 +594,7 @@ describe("adaptive event booking", () => {
       tickets: 2,
       totalPrice: 190,
       status: "CONFIRMED",
+      bookedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       event: sportsEvent as EventItem,
     });

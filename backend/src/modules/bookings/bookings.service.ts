@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
-import { Prisma, type Booking, type BookingStatus, type Event, type SeatingMode } from '@prisma/client';
+import { Prisma, type BookingStatus, type Event, type SeatingMode } from '@prisma/client';
+import {
+  toBookingListItemDto,
+  toBookingResponseDto,
+  type BookingListItemDto,
+  type BookingResponseDto,
+  type PaginatedBookingsResponseDto,
+} from '../../dto/bookings.dto.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import {
@@ -122,7 +129,7 @@ export async function bookTickets(
         data: { seatsAvailable: { decrement: uniqueSeatIds.length } },
       });
 
-      return tx.booking.create({
+      const created = await tx.booking.create({
         data: {
           userId,
           eventId,
@@ -136,15 +143,9 @@ export async function bookTickets(
             create: uniqueSeatIds.map((seatId) => ({ eventId, showtimeId, seatId })),
           },
         },
-        include: {
-          bookedSeats: {
-            include: { seat: true },
-          },
-          event: true,
-          showtime: true,
-          tier: true,
-        },
+        include: bookingListInclude,
       });
+      return toBookingResponseDto(created);
     });
   }
 
@@ -207,7 +208,7 @@ export async function bookTickets(
     });
 
     const totalPrice = new Prisma.Decimal(tier.price).mul(tickets);
-    return tx.booking.create({
+    const created = await tx.booking.create({
       data: {
         userId,
         eventId,
@@ -219,15 +220,9 @@ export async function bookTickets(
         bookedAt: now,
         ...buildBookingTransactionData(input, now),
       },
-      include: {
-        bookedSeats: {
-          include: { seat: true },
-        },
-        event: true,
-        showtime: true,
-        tier: true,
-      },
+      include: bookingListInclude,
     });
+    return toBookingResponseDto(created);
   });
 }
 
@@ -311,26 +306,33 @@ export async function addEventSeats(
 }
 
 const bookingListInclude = {
-  event: true,
+  event: {
+    include: {
+      images: {
+        orderBy: [{ isCover: 'desc' as const }, { createdAt: 'asc' as const }],
+      },
+    },
+  },
   showtime: true,
   tier: true,
   bookedSeats: {
     include: { seat: true },
   },
-} as const;
+};
 
-export async function getUserBookings(userId: string) {
-  return prisma.booking.findMany({
+export async function getUserBookings(userId: string): Promise<BookingListItemDto[]> {
+  const bookings = await prisma.booking.findMany({
     where: { userId },
     include: bookingListInclude,
     orderBy: { createdAt: 'desc' },
   });
+  return bookings.map(toBookingListItemDto);
 }
 
 export async function getUserBookingsPaginated(
   userId: string,
   query: PaginationQueryInput,
-) {
+): Promise<PaginatedBookingsResponseDto> {
   const { page, limit, skip } = resolvePaginationParams(query, 10);
   const [total, bookings] = await Promise.all([
     prisma.booking.count({ where: { userId } }),
@@ -343,19 +345,26 @@ export async function getUserBookingsPaginated(
     }),
   ]);
   return {
-    bookings,
+    bookings: bookings.map(toBookingListItemDto),
     pagination: buildPaginationMeta(total, page, limit),
   };
 }
 
-export async function getBookingById(userId: string, bookingId: string) {
-  return prisma.booking.findUnique({
+export async function getBookingById(
+  userId: string,
+  bookingId: string,
+): Promise<BookingResponseDto | null> {
+  const booking = await prisma.booking.findUnique({
     where: { id: bookingId, userId },
     include: bookingListInclude,
   });
+  return booking ? toBookingResponseDto(booking) : null;
 }
 
-export async function cancelBooking(userId: string, bookingId: string): Promise<Booking> {
+export async function cancelBooking(
+  userId: string,
+  bookingId: string,
+): Promise<BookingResponseDto> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<LockedBookingRow[]>`
       SELECT id, "userId", "eventId", "showtimeId", "tierId", tickets, status
@@ -434,20 +443,14 @@ export async function cancelBooking(userId: string, bookingId: string): Promise<
       data: { seatsAvailable: { increment: seatsToRestore } },
     });
 
-    return tx.booking.update({
+    const updated = await tx.booking.update({
       where: { id: bookingId },
       data: {
         status: 'CANCELLED',
         cancelledAt: new Date(),
       },
-      include: {
-        bookedSeats: {
-          include: { seat: true },
-        },
-        event: true,
-        showtime: true,
-        tier: true,
-      },
+      include: bookingListInclude,
     });
+    return toBookingResponseDto(updated);
   });
 }

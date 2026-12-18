@@ -68,6 +68,8 @@ export interface EventItem {
   dateTime: string;
   startDate?: string | null;
   endDate?: string | null;
+  releaseDate?: string | null;
+  durationMinutes?: number | null;
   ticketPrice: string | number;
   totalSeats: number;
   seatsAvailable: number;
@@ -101,18 +103,37 @@ export interface BookedSeatItem {
   seat?: SeatItem;
 }
 
+export interface BookingEventSummary {
+  id: string;
+  eventCode: string;
+  name: string;
+  description: string | null;
+  venue: string;
+  category: string;
+  dateTime: string;
+  releaseDate?: string | null;
+  durationMinutes?: number | null;
+  ticketPrice: string | number;
+  imageUrl: string | null;
+}
+
 export interface BookingItem {
   id: string;
   userId: string;
   eventId: string;
   showtimeId?: string;
+  tierId?: string | null;
   tickets: number;
   totalPrice: string | number;
   status: BookingStatus;
-  bookedAt?: string;
+  bookedAt: string;
   cancelledAt?: string | null;
-  createdAt: string;
-  event: EventItem;
+  transactionId?: string | null;
+  paymentMode?: string | null;
+  paymentDetails?: string | null;
+  transactionAt?: string | null;
+  createdAt?: string;
+  event: BookingEventSummary | EventItem;
   showtime?: ShowtimeRecord;
   tier?: TicketTierRecord | null;
   bookedSeats?: BookedSeatItem[];

@@ -1,4 +1,10 @@
-import { Prisma, type Seat, type SeatStatus, type SeatingMode, type Showtime, type TicketTier } from '@prisma/client';
+import { Prisma, type SeatStatus, type SeatingMode } from '@prisma/client';
+import { toShowtimeDto, toTicketTierDto } from '../../dto/events.dto.js';
+import {
+  toSeatResponseDto,
+  type EventSeatsResponseDto,
+  type SeatResponseDto,
+} from '../../dto/seats.dto.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import type { SeatTierInput } from '../events/events.schema.js';
@@ -155,7 +161,7 @@ export function isHoldActive(seat: { status: SeatStatus; holdExpiresAt: Date | n
 export async function listEventSeats(
   eventId: string,
   showtimeId: string,
-): Promise<{ showtime: Showtime; tiers: TicketTier[]; seats: Seat[] }> {
+): Promise<EventSeatsResponseDto> {
   const event = await prisma.event.findUnique({
     where: { id: eventId },
     select: { id: true, ticketPrice: true, totalSeats: true, seatTiers: true, seatingMode: true },
@@ -180,7 +186,11 @@ export async function listEventSeats(
   });
 
   if (event.seatingMode === 'TIER_ONLY') {
-    return { showtime, tiers, seats: [] };
+    return {
+      showtime: toShowtimeDto(showtime),
+      tiers: tiers.map(toTicketTierDto),
+      seats: [],
+    };
   }
 
   let seats = await prisma.seat.findMany({
@@ -217,7 +227,11 @@ export async function listEventSeats(
     };
   });
 
-  return { showtime, tiers, seats: normalizedSeats };
+  return {
+    showtime: toShowtimeDto(showtime),
+    tiers: tiers.map(toTicketTierDto),
+    seats: normalizedSeats.map(toSeatResponseDto),
+  };
 }
 
 export async function holdSeats(
@@ -225,7 +239,7 @@ export async function holdSeats(
   eventId: string,
   showtimeId: string,
   seatIds: string[],
-): Promise<Seat[]> {
+): Promise<SeatResponseDto[]> {
   const uniqueSeatIds = [...new Set(seatIds)].sort();
   if (uniqueSeatIds.length === 0) {
     throw new AppError(400, 'At least one seat must be selected');
@@ -253,9 +267,10 @@ export async function holdSeats(
       },
     });
 
-    return tx.seat.findMany({
+    const heldSeats = await tx.seat.findMany({
       where: { id: { in: uniqueSeatIds } },
       orderBy: [{ rowLabel: 'asc' }, { seatNumber: 'asc' }],
     });
+    return heldSeats.map(toSeatResponseDto);
   });
 }

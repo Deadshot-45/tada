@@ -9,6 +9,13 @@ import {
   type PaginationQueryInput,
 } from '../../lib/pagination.js';
 import { buildSeatDefinitions } from '../seats/seats.service.js';
+import {
+  toEventImageDto,
+  toShowtimeDto,
+  toTicketTierDto,
+  type EventResponseDto,
+  type SpotlightTagDto,
+} from '../../dto/events.dto.js';
 import type {
   CreateEventInput,
   SearchEventsInput,
@@ -130,15 +137,11 @@ export function resolveShowtimeInputs(
   return [{ dateTime: input.dateTime, label: null }];
 }
 
-export type SpotlightTag = 'TRENDING' | 'POPULAR' | 'SELLING_FAST' | 'FEATURED';
+export type SpotlightTag = SpotlightTagDto;
 
 type EventWithImages = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
 
-export interface EventResponse extends Omit<EventWithImages, '_count'> {
-  imageUrl: string | null;
-  confirmedBookings: number;
-  spotlightTag: SpotlightTag | null;
-}
+export type EventResponse = EventResponseDto;
 
 function computePopularityScore(event: EventWithImages): number {
   const confirmedBookings = event._count?.bookings ?? 0;
@@ -165,15 +168,31 @@ function serializeEvent(
   event: EventWithImages,
   overrideTag?: SpotlightTag | null,
 ): EventResponse {
-  const { _count, ...rest } = event;
-  const cover = event.images.find((img) => img.isCover) ?? event.images[0];
+  const images = (event.images ?? []).map(toEventImageDto);
+  const cover = images.find((img) => img.isCover) ?? images[0];
   const now = new Date();
   return {
-    ...rest,
+    id: event.id,
+    eventCode: event.eventCode,
+    name: event.name,
+    description: event.description ?? null,
+    venue: event.venue,
+    category: event.category,
+    seatingMode: event.seatingMode,
+    imageUrl: cover?.url ?? null,
+    images,
+    dateTime: event.dateTime,
+    startDate: event.startDate ?? null,
+    endDate: event.endDate ?? null,
     releaseDate: resolveMovieReleaseDate(event.category, event.releaseDate),
     durationMinutes: resolveMovieDurationMinutes(event.category, event.durationMinutes),
-    imageUrl: cover?.url ?? null,
-    confirmedBookings: _count?.bookings ?? 0,
+    ticketPrice: event.ticketPrice,
+    totalSeats: event.totalSeats,
+    seatsAvailable: event.seatsAvailable,
+    seatTiers: event.seatTiers ?? null,
+    ticketTiers: (event.ticketTiers ?? []).map(toTicketTierDto),
+    showtimeSlots: (event.showtimeSlots ?? []).map(toShowtimeDto),
+    confirmedBookings: event._count?.bookings ?? 0,
     spotlightTag: overrideTag !== undefined ? overrideTag : resolveSpotlightTag(event, now),
   };
 }
