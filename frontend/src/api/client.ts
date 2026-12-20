@@ -1,6 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
-const LEGACY_TOKEN_KEY = 'tada_auth_token';
-const USER_KEY = 'tada_auth_user';
+const API_BASE = import.meta.env.API_BASE_URL ?? import.meta.env.VITE_API_BASE_URL ?? "/api";
+const LEGACY_TOKEN_KEY = "tada_auth_token";
+const USER_KEY = "tada_auth_user";
 
 let unauthorizedHandler: (() => void) | null = null;
 
@@ -16,7 +16,7 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
     this.code = code;
-    this.name = 'ApiError';
+    this.name = "ApiError";
   }
 }
 
@@ -39,13 +39,13 @@ export async function apiFetch<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  if (!headers.has('Content-Type') && options.body) {
-    headers.set('Content-Type', 'application/json');
+  if (!headers.has("Content-Type") && options.body) {
+    headers.set("Content-Type", "application/json");
   }
-
+  console.log("Base Url :", API_BASE);
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    credentials: 'include',
+    credentials: "include",
     headers,
   });
 
@@ -55,7 +55,7 @@ export async function apiFetch<T>(
   };
 
   const isSessionExpired =
-    data.code === 'SESSION_EXPIRED' || data.error === 'SESSION_EXPIRED';
+    data.code === "SESSION_EXPIRED" || data.error === "SESSION_EXPIRED";
 
   if (!response.ok || isSessionExpired) {
     if (isSessionExpired) {
@@ -64,7 +64,7 @@ export async function apiFetch<T>(
     }
     throw new ApiError(
       response.status,
-      data.error ?? 'Request failed',
+      data.error ?? "Request failed",
       data.code,
     );
   }

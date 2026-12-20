@@ -29,6 +29,11 @@ export interface EventImageInput {
   isCover?: boolean;
 }
 
+export interface ShowtimeSlotPayload {
+  dateTime: string;
+  label?: string;
+}
+
 export interface CreateEventPayload {
   eventCode?: string;
   name: string;
@@ -38,13 +43,19 @@ export interface CreateEventPayload {
   imageUrl?: string;
   images?: EventImageInput[];
   dateTime: string;
+  startDate?: string;
+  endDate?: string;
+  releaseDate?: string;
+  durationMinutes?: number;
   ticketPrice: number;
   totalSeats: number;
+  seatingMode?: 'SEAT_MAP' | 'TIER_ONLY';
   seatTiers?: SeatTier[];
   showtimes?: EventShowtime[];
+  showtimeSlots?: ShowtimeSlotPayload[];
 }
 
-export type UpdateEventPayload = Partial<Omit<CreateEventPayload, 'totalSeats'>>;
+export type UpdateEventPayload = Partial<Omit<CreateEventPayload, 'totalSeats' | 'showtimeSlots'>>;
 
 export async function fetchEvents(filters: EventSearchFilters = {}): Promise<EventItem[]> {
   const params = new URLSearchParams();

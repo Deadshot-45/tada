@@ -64,6 +64,9 @@ describe('AdminEventsPage Management', () => {
     const deleteBtn = screen.getByRole('button', { name: /Delete/i });
     await userEvent.click(deleteBtn);
 
+    const confirmDeleteBtn = await screen.findByRole('button', { name: /Confirm Delete/i });
+    await userEvent.click(confirmDeleteBtn);
+
     await waitFor(() => {
       expect(eventsApi.deleteEventApi).toHaveBeenCalledWith('e-1');
     });

@@ -1,11 +1,6 @@
 import { lazy, Suspense } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  BrowserRouter,
-  Route,
-  Routes,
-  useLocation,
-} from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
@@ -73,108 +68,108 @@ function AppRoutes() {
   return (
     <ErrorBoundary resetKey={location.pathname}>
       <Suspense fallback={<TicketPageLoader />}>
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={location.pathname}
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="flex min-h-[calc(100vh-61px)] flex-col"
-        >
-          <Routes location={location}>
-            <Route
-              path="/"
-              element={
-                <main className="min-h-[calc(100vh-61px)] bg-background text-foreground">
-                  <HomePage />
-                </main>
-              }
-            />
-            <Route
-              path="/events"
-              element={
-                <InnerLayout>
-                  <EventsPage />
-                </InnerLayout>
-              }
-            />
-            <Route
-              path="/events/:id"
-              element={
-                <InnerLayout>
-                  <EventDetailPage />
-                </InnerLayout>
-              }
-            />
-            <Route
-              path="/events/:id/book"
-              element={
-                <InnerLayout>
-                  <EventBookingPage />
-                </InnerLayout>
-              }
-            />
-            <Route
-              path="/events/:id/checkout"
-              element={
-                <InnerLayout>
-                  <CheckoutPage />
-                </InnerLayout>
-              }
-            />
-            <Route
-              path="/login"
-              element={
-                <PublicOnlyRoute>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={location.pathname}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="flex min-h-[calc(100vh-61px)] flex-col"
+          >
+            <Routes location={location}>
+              <Route
+                path="/"
+                element={
+                  <main className="min-h-[calc(100vh-61px)] bg-background text-foreground">
+                    <HomePage />
+                  </main>
+                }
+              />
+              <Route
+                path="/events"
+                element={
                   <InnerLayout>
-                    <LoginPage />
+                    <EventsPage />
                   </InnerLayout>
-                </PublicOnlyRoute>
-              }
-            />
-            <Route
-              path="/register"
-              element={
-                <PublicOnlyRoute>
+                }
+              />
+              <Route
+                path="/events/:id"
+                element={
                   <InnerLayout>
-                    <RegisterPage />
+                    <EventDetailPage />
                   </InnerLayout>
-                </PublicOnlyRoute>
-              }
-            />
-            <Route
-              path="/bookings"
-              element={
-                <ProtectedRoute>
+                }
+              />
+              <Route
+                path="/events/:id/book"
+                element={
                   <InnerLayout>
-                    <MyBookingsPage />
+                    <EventBookingPage />
                   </InnerLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute requiredRole="ADMIN">
+                }
+              />
+              <Route
+                path="/events/:id/checkout"
+                element={
                   <InnerLayout>
-                    <AdminEventsPage />
+                    <CheckoutPage />
                   </InnerLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="*"
-              element={
-                <InnerLayout>
-                  <NotFoundPage />
-                </InnerLayout>
-              }
-            />
-          </Routes>
-        </motion.div>
-      </AnimatePresence>
-    </Suspense>
+                }
+              />
+              <Route
+                path="/login"
+                element={
+                  <PublicOnlyRoute>
+                    <InnerLayout>
+                      <LoginPage />
+                    </InnerLayout>
+                  </PublicOnlyRoute>
+                }
+              />
+              <Route
+                path="/register"
+                element={
+                  <PublicOnlyRoute>
+                    <InnerLayout>
+                      <RegisterPage />
+                    </InnerLayout>
+                  </PublicOnlyRoute>
+                }
+              />
+              <Route
+                path="/bookings"
+                element={
+                  <ProtectedRoute>
+                    <InnerLayout>
+                      <MyBookingsPage />
+                    </InnerLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute requiredRole="ADMIN">
+                    <InnerLayout>
+                      <AdminEventsPage />
+                    </InnerLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="*"
+                element={
+                  <InnerLayout>
+                    <NotFoundPage />
+                  </InnerLayout>
+                }
+              />
+            </Routes>
+          </motion.div>
+        </AnimatePresence>
+      </Suspense>
     </ErrorBoundary>
   );
 }
