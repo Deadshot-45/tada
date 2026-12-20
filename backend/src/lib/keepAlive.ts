@@ -1,10 +1,20 @@
-import dotenv from "dotenv"
+import dotenv from "dotenv";
 
 dotenv.config();
 
 const config = {
-  serverUrl: process.env.RENDER_EXTERNAL_URL || process.env.BACKEND_URL || process.env.SERVER_URL || '',
-}
+  port: process.env.PORT,
+  serverUrl:
+    process.env.RENDER_EXTERNAL_URL ||
+    process.env.BACKEND_URL ||
+    process.env.SERVER_URL ||
+    "",
+  nodeEnv: process.env.NODE_ENV,
+  keepAlive: {
+    enabled: process.env.keepAlive_enabled || false,
+    intervalMinutes: Number(process.env.intervalMinutes),
+  },
+};
 
 export class KeepAliveService {
   private static timer: NodeJS.Timeout | null = null;
@@ -14,7 +24,7 @@ export class KeepAliveService {
     const baseUrl =
       config.serverUrl?.trim() || `http://127.0.0.1:${config.port}`;
 
-    return `${baseUrl.replace(/\/+$/, "")}/api/health`;
+    return `${baseUrl.replace(/\/+$/, "")}/health`;
   }
 
   static async pingServer(): Promise<boolean> {

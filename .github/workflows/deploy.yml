@@ -1,0 +1,111 @@
+name: CI/CD — Test & Deploy to Render
+
+on:
+  push:
+    branches:
+      - full-app-with-mobile
+  pull_request:
+    branches:
+      - full-app-with-mobile
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-ci:
+    name: Backend Lint, Typecheck & Build
+    environment: production
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build backend
+        run: npm run build
+
+  frontend-ci:
+    name: Frontend Typecheck, Test & Build
+    environment: production
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+  deploy-backend:
+    name: Deploy Backend to Render
+    environment: production
+    needs: [backend-ci, frontend-ci]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Backend deploy hook
+        env:
+          RENDER_BACKEND_DEPLOY_HOOK: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_BACKEND_DEPLOY_HOOK" ]; then
+            echo "::error::Missing GitHub secret RENDER_BACKEND_DEPLOY_HOOK"
+            exit 1
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_BACKEND_DEPLOY_HOOK"
+          echo "Backend deploy triggered on Render."
+
+  deploy-frontend:
+    name: Deploy Frontend to Render
+    environment: production
+    needs: [backend-ci, frontend-ci, deploy-backend]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Frontend deploy hook
+        env:
+          RENDER_FRONTEND_DEPLOY_HOOK: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_FRONTEND_DEPLOY_HOOK" ]; then
+            echo "::error::Missing GitHub secret RENDER_FRONTEND_DEPLOY_HOOK"
+            exit 1
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_FRONTEND_DEPLOY_HOOK"
+          echo "Frontend deploy triggered on Render."

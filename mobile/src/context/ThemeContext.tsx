@@ -10,6 +10,7 @@ const THEME_KEY = 'tada_theme_mode';
 interface ThemeContextValue {
   mode: ThemeMode;
   isDark: boolean;
+  isReady: boolean;
   colors: ThemeColors;
   setMode: (mode: ThemeMode) => Promise<void>;
   toggleTheme: () => Promise<void>;
@@ -20,6 +21,7 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>(systemScheme === 'light' ? 'light' : 'dark');
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -31,6 +33,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         // Ignore storage errors and keep system default
+      } finally {
+        if (active) {
+          setIsReady(true);
+        }
       }
     }
     void loadSavedTheme();
@@ -60,6 +66,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       value={{
         mode,
         isDark,
+        isReady,
         colors: themeColors,
         setMode,
         toggleTheme,

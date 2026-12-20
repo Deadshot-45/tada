@@ -16,6 +16,7 @@ import {
   type RegisterPayload,
 } from "../api/auth";
 import {
+  ApiError,
   clearStoredAuth,
   getStoredToken,
   getStoredUserJson,
@@ -65,11 +66,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
 
     async function bootstrap() {
+      let token: string | null = null;
+
       try {
-        const [token, userJson] = await Promise.all([
+        const [storedToken, userJson] = await Promise.all([
           getStoredToken(),
           getStoredUserJson(),
         ]);
+        token = storedToken;
 
         if (!token) {
           if (active) {
@@ -82,24 +86,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           try {
             setUser(JSON.parse(userJson) as User);
           } catch {
-            // Ignore malformed cached user; /auth/me will refresh
+            // Ignore malformed cached user; background /auth/me will refresh
           }
         }
+      } catch {
+        // Storage read failed (e.g. fresh keystore init); fall through as guest
+        token = null;
+        if (active) {
+          setUser(null);
+        }
+      } finally {
+        // Unblock app startup immediately after local hydration so slow/offline
+        // networks never stall the splash screen.
+        if (active) {
+          setIsLoading(false);
+        }
+      }
 
+      if (!token) return;
+
+      try {
         const freshUser = await fetchMeApi();
         if (active) {
           setUser(freshUser);
           await saveAuthSession(token, JSON.stringify(freshUser));
         }
-      } catch {
-        await clearStoredAuth();
-        if (active) {
-          setUser(null);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          await clearStoredAuth();
+          if (active) {
+            setUser(null);
+          }
         }
-      } finally {
-        if (active) {
-          setIsLoading(false);
-        }
+        // Preserve cached session on transient/offline network errors
       }
     }
 

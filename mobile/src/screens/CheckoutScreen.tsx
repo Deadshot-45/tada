@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -66,6 +69,23 @@ export function CheckoutScreen({ route, navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const queryClient = useQueryClient();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setKeyboardHeight(e.endCoordinates.height),
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentModeOption>('CARD');
   const [paymentDetails, setPaymentDetails] = useState<string>('Visa •••• 4242');
@@ -204,7 +224,21 @@ export function CheckoutScreen({ route, navigation }: Props) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
+    >
+      <ScrollView
+        ref={scrollRef}
+        style={styles.container}
+        contentContainerStyle={[
+          styles.content,
+          keyboardHeight > 0 && { paddingBottom: keyboardHeight + 48 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
       <Text style={styles.heading}>Checkout</Text>
       <Text style={styles.subheading}>Review your booking details before confirming.</Text>
 
@@ -300,6 +334,11 @@ export function CheckoutScreen({ route, navigation }: Props) {
           style={styles.paymentInput}
           value={paymentDetails}
           onChangeText={setPaymentDetails}
+          onFocus={() => {
+            requestAnimationFrame(() => {
+              scrollRef.current?.scrollToEnd({ animated: true });
+            });
+          }}
           placeholder={
             PAYMENT_OPTIONS.find((opt) => opt.mode === paymentMode)?.placeholder ??
             'Enter payment details'
@@ -326,7 +365,8 @@ export function CheckoutScreen({ route, navigation }: Props) {
           </Text>
         )}
       </Pressable>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -338,7 +378,7 @@ function createStyles(colors: ThemeColors) {
     padding: 16,
   },
   content: {
-    paddingBottom: 32,
+    paddingBottom: 120,
   },
   centered: {
     flex: 1,

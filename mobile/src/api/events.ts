@@ -52,6 +52,8 @@ export async function fetchEventsPage(
     `${basePath}?${params.toString()}`,
   );
 
+  console.log(data)
+
   return {
     events: data.events,
     pagination: data.pagination ?? {

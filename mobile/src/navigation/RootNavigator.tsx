@@ -1,8 +1,9 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { DarkTheme, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
+import { BrandSplash } from "../components/BrandSplash";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { BookingDetailScreen } from "../screens/BookingDetailScreen";
@@ -100,7 +101,7 @@ function MainTabs() {
       <MainTab.Screen
         name="Events"
         component={EventsScreen}
-        options={{ title: "Tada Events" }}
+        options={{ title: "Tada", headerShown: false }}
       />
 
       <MainTab.Screen
@@ -135,11 +136,7 @@ export function RootNavigator() {
   };
 
   if (isLoading) {
-    return (
-      <View style={[styles.splash, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <BrandSplash />;
   }
 
   return (

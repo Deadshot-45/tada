@@ -15,6 +15,7 @@
       "package": "com.tada.mobile",
       "icon": "./assets/icon.png",
       "backgroundColor": "#09090b",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#09090b",
         "foregroundImage": "./assets/icon.png"
@@ -36,7 +37,32 @@
           "locationWhenInUsePermission": "Allow Tada to detect your city and area to find nearby events."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#09090b",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#09090b"
+          }
+        }
+      ],
+      "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 37,
+            "targetSdkVersion": 36,
+            "minSdkVersion": 24,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "enableBundleCompression": true,
+            "usesCleartextTraffic": true
+          }
+        }
     ],
     "extra": {
       "eas": {
