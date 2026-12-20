@@ -34,6 +34,7 @@ export interface TicketTierRecord {
 export interface ShowtimeRecord {
   id: string;
   dateTime: string;
+  endsAt?: string | null;
   label: string | null;
   seatsAvailable: number;
 }
@@ -44,11 +45,15 @@ export interface EventItem {
   name: string;
   description: string | null;
   venue: string;
+  venueAddress?: string;
+  googleMapsUrl?: string | null;
   category: string;
   seatingMode?: SeatingMode;
   imageUrl: string | null;
   images?: EventImage[];
   dateTime: string;
+  startDate?: string | null;
+  endDate?: string | null;
   releaseDate?: string | null;
   durationMinutes?: number | null;
   ticketPrice: string | number;
@@ -84,6 +89,8 @@ export interface BookingEventSummary {
   eventCode: string;
   name: string;
   venue: string;
+  venueAddress?: string;
+  googleMapsUrl?: string | null;
   category: string;
   dateTime: string;
   releaseDate?: string | null;

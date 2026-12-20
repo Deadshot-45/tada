@@ -31,6 +31,7 @@ export interface EventImageInput {
 
 export interface ShowtimeSlotPayload {
   dateTime: string;
+  endsAt?: string;
   label?: string;
 }
 
@@ -39,6 +40,8 @@ export interface CreateEventPayload {
   name: string;
   description?: string;
   venue: string;
+  venueAddress: string;
+  googleMapsUrl?: string;
   category: string;
   imageUrl?: string;
   images?: EventImageInput[];
@@ -55,7 +58,7 @@ export interface CreateEventPayload {
   showtimeSlots?: ShowtimeSlotPayload[];
 }
 
-export type UpdateEventPayload = Partial<Omit<CreateEventPayload, 'totalSeats' | 'showtimeSlots'>>;
+export type UpdateEventPayload = Partial<Omit<CreateEventPayload, 'totalSeats'>>;
 
 export async function fetchEvents(filters: EventSearchFilters = {}): Promise<EventItem[]> {
   const params = new URLSearchParams();

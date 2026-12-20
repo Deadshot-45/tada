@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
+import { AdminLayout } from "./components/admin/AdminLayout";
 import { TicketIconLoader, TicketPageLoader } from "./components/TicketLoader";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/auth/RouteGuards";
 import { AuthProvider } from "./context/AuthContext";
@@ -42,7 +43,7 @@ const MyBookingsPage = lazy(() =>
   })),
 );
 const AdminEventsPage = lazy(() =>
-  import("./pages/AdminEventsPage").then((m) => ({
+  import("./pages/admin/AdminEventsPage").then((m) => ({
     default: m.AdminEventsPage,
   })),
 );
@@ -152,9 +153,15 @@ function AppRoutes() {
                 path="/admin"
                 element={
                   <ProtectedRoute requiredRole="ADMIN">
-                    <InnerLayout>
-                      <AdminEventsPage />
-                    </InnerLayout>
+                    <AdminLayout>
+                      <Suspense
+                        fallback={
+                          <TicketIconLoader className="min-h-[40vh] rounded-2xl" />
+                        }
+                      >
+                        <AdminEventsPage />
+                      </Suspense>
+                    </AdminLayout>
                   </ProtectedRoute>
                 }
               />
@@ -174,6 +181,19 @@ function AppRoutes() {
   );
 }
 
+function AppShell() {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith("/admin");
+
+  return (
+    <>
+      {!isAdminRoute && <Navbar />}
+      <AppRoutes />
+      {!isAdminRoute && <Footer />}
+    </>
+  );
+}
+
 export function App() {
   return (
     <ErrorBoundary>
@@ -181,9 +201,7 @@ export function App() {
         <AuthProvider>
           <LocationProvider>
             <BrowserRouter>
-              <Navbar />
-              <AppRoutes />
-              <Footer />
+              <AppShell />
             </BrowserRouter>
           </LocationProvider>
         </AuthProvider>

@@ -24,6 +24,7 @@ export interface EventImageDto {
 export interface ShowtimeDto {
   id: string;
   dateTime: Date;
+  endsAt: Date | null;
   label: string | null;
   seatsAvailable: number;
 }
@@ -43,11 +44,15 @@ export interface EventDetailDto {
   name: string;
   description: string | null;
   venue: string;
+  venueAddress: string;
+  googleMapsUrl: string | null;
   category: string;
   seatingMode: SeatingMode;
   imageUrl: string | null;
   images: EventImageDto[];
   dateTime: Date;
+  startDate: Date | null;
+  endDate: Date | null;
   releaseDate: Date | null;
   durationMinutes: number | null;
   ticketPrice: unknown;
@@ -71,11 +76,15 @@ export interface EventListItemDto {
   name: string;
   description: string | null;
   venue: string;
+  venueAddress: string;
+  googleMapsUrl: string | null;
   category: string;
   seatingMode: SeatingMode;
   imageUrl: string | null;
   images?: EventImageDto[];
   dateTime: Date;
+  startDate?: Date | null;
+  endDate?: Date | null;
   releaseDate: Date | null;
   durationMinutes: number | null;
   ticketPrice: unknown;
@@ -106,12 +115,14 @@ export function toShowtimeDto(showtime: {
   id: string;
   eventId: string;
   dateTime: Date;
+  endsAt?: Date | null;
   label: string | null;
   seatsAvailable: number;
 }): ShowtimeDto {
   return {
     id: showtime.id,
     dateTime: showtime.dateTime,
+    endsAt: showtime.endsAt ?? null,
     label: showtime.label,
     seatsAvailable: showtime.seatsAvailable,
   };

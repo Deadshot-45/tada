@@ -1,4 +1,4 @@
-import { Card } from '../components/ui/card';
+import { Card } from '../../components/ui/card';
 
 export function AdminEventsSkeleton({ count = 4 }: { count?: number }) {
   return (

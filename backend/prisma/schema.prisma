@@ -52,47 +52,67 @@ model Image {
 }
 
 model Event {
-  id             String    @id @default(cuid())
-  eventCode      String    @unique
-  name           String
-  description    String?
-  venue          String
-  category       String
-  images         Image[]
-  dateTime       DateTime
+  id              String       @id @default(cuid())
+  eventCode       String       @unique
+  name            String
+  description     String?
+
+  // Venue information
+  venue           String
+  venueAddress    String
+  googleMapsUrl   String?
+
+  category        String
+  images          Image[]
+
+  // Event date range
+  dateTime        DateTime
   startDate       DateTime?
   endDate         DateTime?
+
   releaseDate     DateTime?
   durationMinutes Int?
-  ticketPrice     Decimal   @db.Decimal(10, 2)
-  totalSeats     Int
-  seatsAvailable Int
-  seatTiers      Json?
-  showtimes      Json?
-  seatingMode    SeatingMode @default(SEAT_MAP)
-  showtimeSlots  Showtime[]
-  ticketTiers    TicketTier[]
-  bookings       Booking[]
-  seats          Seat[]
-  bookedSeats    BookedSeat[]
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+
+  ticketPrice     Decimal      @db.Decimal(10, 2)
+  totalSeats      Int
+  seatsAvailable  Int
+
+  seatTiers       Json?
+  showtimes       Json?        // Legacy field: inspect consumers before removing
+  seatingMode     SeatingMode  @default(SEAT_MAP)
+
+  showtimeSlots   Showtime[]
+  ticketTiers     TicketTier[]
+  bookings        Booking[]
+  seats           Seat[]
+  bookedSeats     BookedSeat[]
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   @@index([category])
   @@index([dateTime])
+  @@index([startDate, endDate])
 }
 
 model Showtime {
   id             String       @id @default(cuid())
   eventId        String
+
+  // Session start and end
   dateTime       DateTime
-  label          String?      // e.g. "Matinee", "Evening Show", or null
+  endsAt         DateTime?
+
+  label          String?
   seatsAvailable Int
+
   event          Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
   seats          Seat[]
   ticketTiers    TicketTier[]
   bookings       Booking[]
   bookedSeats    BookedSeat[]
+
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 

@@ -117,12 +117,19 @@ function parseTimeOnDate(baseDate: Date, timeStr: string): Date {
   return d;
 }
 
+function normalizeGoogleMapsUrl(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function resolveShowtimeInputs(
   input: CreateEventInput,
-): Array<{ dateTime: Date; label: string | null }> {
+): Array<{ dateTime: Date; endsAt: Date | null; label: string | null }> {
   if (input.showtimeSlots && input.showtimeSlots.length > 0) {
     return input.showtimeSlots.map((slot) => ({
       dateTime: slot.dateTime,
+      endsAt: slot.endsAt ?? null,
       label: slot.label ?? null,
     }));
   }
@@ -133,7 +140,7 @@ export function resolveShowtimeInputs(
     start.setUTCHours(0, 0, 0, 0);
     end.setUTCHours(0, 0, 0, 0);
 
-    const slots: Array<{ dateTime: Date; label: string | null }> = [];
+    const slots: Array<{ dateTime: Date; endsAt: Date | null; label: string | null }> = [];
     const seen = new Set<string>();
     const cursor = new Date(start);
     let guard = 0;
@@ -143,7 +150,7 @@ export function resolveShowtimeInputs(
         const key = dt.toISOString();
         if (!seen.has(key)) {
           seen.add(key);
-          slots.push({ dateTime: dt, label: slot.format.trim() });
+          slots.push({ dateTime: dt, endsAt: null, label: slot.format.trim() });
         }
       }
       cursor.setUTCDate(cursor.getUTCDate() + 1);
@@ -152,7 +159,7 @@ export function resolveShowtimeInputs(
     if (slots.length > 0) return slots;
   }
 
-  return [{ dateTime: input.dateTime, label: null }];
+  return [{ dateTime: input.dateTime, endsAt: null, label: null }];
 }
 
 export type SpotlightTag = SpotlightTagDto;
@@ -198,11 +205,15 @@ function serializeEventListItem(
     name: event.name,
     description: event.description ?? null,
     venue: event.venue,
+    venueAddress: event.venueAddress,
+    googleMapsUrl: event.googleMapsUrl ?? null,
     category: event.category,
     seatingMode: event.seatingMode,
     imageUrl: cover?.url ?? null,
     images,
     dateTime: event.dateTime,
+    startDate: event.startDate ?? null,
+    endDate: event.endDate ?? null,
     releaseDate: resolveMovieReleaseDate(event.category, event.releaseDate),
     durationMinutes: resolveMovieDurationMinutes(event.category, event.durationMinutes),
     ticketPrice: event.ticketPrice,
@@ -222,11 +233,15 @@ function serializeEventDetail(event: EventDetailPayload): EventDetailDto {
     name: event.name,
     description: event.description ?? null,
     venue: event.venue,
+    venueAddress: event.venueAddress,
+    googleMapsUrl: event.googleMapsUrl ?? null,
     category: event.category,
     seatingMode: event.seatingMode,
     imageUrl: cover?.url ?? null,
     images,
     dateTime: event.dateTime,
+    startDate: event.startDate ?? null,
+    endDate: event.endDate ?? null,
     releaseDate: resolveMovieReleaseDate(event.category, event.releaseDate),
     durationMinutes: resolveMovieDurationMinutes(event.category, event.durationMinutes),
     ticketPrice: event.ticketPrice,
@@ -250,6 +265,8 @@ function serializeEvent(
     name: event.name,
     description: event.description ?? null,
     venue: event.venue,
+    venueAddress: event.venueAddress,
+    googleMapsUrl: event.googleMapsUrl ?? null,
     category: event.category,
     seatingMode: event.seatingMode,
     imageUrl: cover?.url ?? null,
@@ -290,6 +307,10 @@ function normalizeInputImages(
 function mapPrismaEventError(err: unknown): never {
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
+      const target = Array.isArray(err.meta?.target) ? err.meta.target.join(',') : String(err.meta?.target ?? '');
+      if (target.includes('dateTime') || target.includes('eventId')) {
+        throw new AppError(409, 'A showtime already exists for this event at that date and time');
+      }
       throw new AppError(409, 'Event code already exists');
     }
     if (err.code === 'P2025') {
@@ -342,6 +363,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
           name: input.name,
           description: input.description ?? null,
           venue: input.venue,
+          venueAddress: input.venueAddress,
+          googleMapsUrl: normalizeGoogleMapsUrl(input.googleMapsUrl),
           category: input.category,
           seatingMode,
           dateTime: input.dateTime,
@@ -370,6 +393,7 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
           data: {
             eventId: event.id,
             dateTime: slot.dateTime,
+            endsAt: slot.endsAt,
             label: slot.label,
             seatsAvailable: summary.totalSeats,
           },
@@ -420,8 +444,70 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
   }
 }
 
+async function createShowtimeWithInventory(
+  tx: Prisma.TransactionClient,
+  params: {
+    eventId: string;
+    slot: { dateTime: Date; endsAt: Date | null; label: string | null };
+    seatingMode: 'SEAT_MAP' | 'TIER_ONLY';
+    totalSeats: number;
+    tiersToCreate: Array<{ name: string; seats: number; price: number }>;
+    seatDefinitions: ReturnType<typeof buildSeatDefinitions>;
+  },
+): Promise<void> {
+  const showtime = await tx.showtime.create({
+    data: {
+      eventId: params.eventId,
+      dateTime: params.slot.dateTime,
+      endsAt: params.slot.endsAt,
+      label: params.slot.label,
+      seatsAvailable: params.totalSeats,
+    },
+  });
+
+  const createdTiers: Array<{ id: string; capacity: number }> = [];
+  for (let i = 0; i < params.tiersToCreate.length; i += 1) {
+    const t = params.tiersToCreate[i];
+    const tier = await tx.ticketTier.create({
+      data: {
+        eventId: params.eventId,
+        showtimeId: showtime.id,
+        name: t.name,
+        price: t.price,
+        capacity: t.seats,
+        seatsAvailable: t.seats,
+        sortOrder: i,
+      },
+    });
+    createdTiers.push({ id: tier.id, capacity: t.seats });
+  }
+
+  if (params.seatingMode === 'SEAT_MAP' && params.seatDefinitions.length > 0) {
+    const tierIdByIndex: Array<string | null> = [];
+    for (const t of createdTiers) {
+      for (let k = 0; k < t.capacity; k += 1) tierIdByIndex.push(t.id);
+    }
+    await tx.seat.createMany({
+      data: params.seatDefinitions.map((s, idx) => ({
+        ...s,
+        eventId: params.eventId,
+        showtimeId: showtime.id,
+        tierId: tierIdByIndex[idx] ?? null,
+      })),
+    });
+  }
+}
+
 export async function updateEvent(id: string, input: UpdateEventInput): Promise<EventResponse> {
-  const { imageUrl, images, releaseDate, durationMinutes, ...scalarData } = input;
+  const {
+    imageUrl,
+    images,
+    releaseDate,
+    durationMinutes,
+    googleMapsUrl,
+    showtimeSlots,
+    ...scalarData
+  } = input;
   const hasImageUpdate = imageUrl !== undefined || images !== undefined;
   const nextImages = hasImageUpdate ? normalizeInputImages(imageUrl, images) : [];
   const isNonMovieCategoryUpdate =
@@ -430,24 +516,166 @@ export async function updateEvent(id: string, input: UpdateEventInput): Promise<
   const nextDurationMinutes = isNonMovieCategoryUpdate ? null : durationMinutes;
 
   try {
-    const updated = await prisma.event.update({
-      where: { id },
-      data: {
-        ...scalarData,
-        ...(nextReleaseDate !== undefined ? { releaseDate: nextReleaseDate } : {}),
-        ...(nextDurationMinutes !== undefined
-          ? { durationMinutes: nextDurationMinutes }
-          : {}),
-        ...(hasImageUpdate
-          ? {
-              images: {
-                deleteMany: {},
-                ...(nextImages.length > 0 ? { create: nextImages } : {}),
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.event.findUnique({
+        where: { id },
+        include: {
+          showtimeSlots: {
+            include: {
+              _count: {
+                select: {
+                  bookings: true,
+                  seats: { where: { status: { in: ['BOOKED', 'HELD'] } } },
+                },
               },
-            }
-          : {}),
-      },
-      include: eventInclude,
+            },
+            orderBy: { dateTime: 'asc' },
+          },
+        },
+      });
+      if (!existing) {
+        throw new AppError(404, 'Event not found');
+      }
+
+      const effectiveStartDate = scalarData.startDate ?? existing.startDate;
+      const effectiveEndDate = scalarData.endDate ?? existing.endDate;
+      if (effectiveStartDate && effectiveEndDate) {
+        const startDay = new Date(effectiveStartDate);
+        const endDay = new Date(effectiveEndDate);
+        startDay.setUTCHours(0, 0, 0, 0);
+        endDay.setUTCHours(0, 0, 0, 0);
+        if (endDay < startDay) {
+          throw new AppError(400, 'End date cannot be earlier than start date');
+        }
+      }
+
+      await tx.event.update({
+        where: { id },
+        data: {
+          ...scalarData,
+          ...(googleMapsUrl !== undefined
+            ? { googleMapsUrl: normalizeGoogleMapsUrl(googleMapsUrl) }
+            : {}),
+          ...(nextReleaseDate !== undefined ? { releaseDate: nextReleaseDate } : {}),
+          ...(nextDurationMinutes !== undefined
+            ? { durationMinutes: nextDurationMinutes }
+            : {}),
+          ...(hasImageUpdate
+            ? {
+                images: {
+                  deleteMany: {},
+                  ...(nextImages.length > 0 ? { create: nextImages } : {}),
+                },
+              }
+            : {}),
+        },
+      });
+
+      if (showtimeSlots) {
+        const requestedByTime = new Map(
+          showtimeSlots.map((slot) => [slot.dateTime.getTime(), slot]),
+        );
+        const existingByTime = new Map(
+          existing.showtimeSlots.map((slot) => [slot.dateTime.getTime(), slot]),
+        );
+
+        const toRemove = existing.showtimeSlots.filter(
+          (slot) => !requestedByTime.has(slot.dateTime.getTime()),
+        );
+        const protectedRemovals = toRemove.filter(
+          (slot) => slot._count.bookings > 0 || slot._count.seats > 0,
+        );
+        if (protectedRemovals.length > 0) {
+          const affected = protectedRemovals
+            .map((slot) => slot.dateTime.toISOString())
+            .join(', ');
+          throw new AppError(
+            409,
+            `Cannot remove session(s) with existing bookings or active holds: ${affected}. Keep them in the schedule or cancel bookings first.`,
+          );
+        }
+
+        if (toRemove.length > 0) {
+          await tx.showtime.deleteMany({
+            where: { id: { in: toRemove.map((slot) => slot.id) } },
+          });
+        }
+
+        for (const existingSlot of existing.showtimeSlots) {
+          const reqSlot = requestedByTime.get(existingSlot.dateTime.getTime());
+          if (!reqSlot) continue;
+          const nextEndsAt = reqSlot.endsAt ?? null;
+          const nextLabel = reqSlot.label ?? null;
+          const endsAtChanged =
+            (existingSlot.endsAt?.getTime() ?? null) !== (nextEndsAt?.getTime() ?? null);
+          const labelChanged = (existingSlot.label ?? null) !== nextLabel;
+          if (endsAtChanged || labelChanged) {
+            await tx.showtime.update({
+              where: { id: existingSlot.id },
+              data: { endsAt: nextEndsAt, label: nextLabel },
+            });
+          }
+        }
+
+        const toAdd = showtimeSlots.filter(
+          (slot) => !existingByTime.has(slot.dateTime.getTime()),
+        );
+        if (toAdd.length > 0) {
+          const seatingMode = scalarData.seatingMode ?? existing.seatingMode;
+          const rawExistingTiers = Array.isArray(existing.seatTiers)
+            ? (existing.seatTiers as unknown as SeatTierInput[])
+            : undefined;
+          const effectiveTiers =
+            scalarData.seatTiers && scalarData.seatTiers.length > 0
+              ? scalarData.seatTiers
+              : rawExistingTiers && rawExistingTiers.length > 0
+                ? rawExistingTiers
+                : undefined;
+          const tiersToCreate =
+            effectiveTiers && effectiveTiers.length > 0
+              ? effectiveTiers
+              : [
+                  {
+                    name: 'General',
+                    seats: existing.totalSeats,
+                    price: Number(scalarData.ticketPrice ?? existing.ticketPrice),
+                  },
+                ];
+          const seatDefinitions =
+            seatingMode === 'SEAT_MAP'
+              ? buildSeatDefinitions(existing.totalSeats, 0, effectiveTiers)
+              : [];
+
+          for (const slot of toAdd) {
+            await createShowtimeWithInventory(tx, {
+              eventId: id,
+              slot: {
+                dateTime: slot.dateTime,
+                endsAt: slot.endsAt ?? null,
+                label: slot.label ?? null,
+              },
+              seatingMode,
+              totalSeats: existing.totalSeats,
+              tiersToCreate,
+              seatDefinitions,
+            });
+          }
+        }
+
+        const aggregate = await tx.showtime.aggregate({
+          where: { eventId: id },
+          _sum: { seatsAvailable: true },
+        });
+        await tx.event.update({
+          where: { id },
+          data: { seatsAvailable: aggregate._sum.seatsAvailable ?? 0 },
+        });
+      }
+
+      return tx.event.findUniqueOrThrow({
+        where: { id },
+        include: eventInclude,
+      });
     });
     return serializeEvent(updated);
   } catch (err) {

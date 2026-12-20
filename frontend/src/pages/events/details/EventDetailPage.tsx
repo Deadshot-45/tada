@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Crown,
+  ExternalLink,
   Gem,
   Images,
   Languages,
@@ -377,10 +378,26 @@ export function EventDetailPage() {
           <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-xs">
             <div className="flex items-start gap-3 p-4">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div>
+              <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-foreground">
                   {event.venue}
                 </p>
+                {event.venueAddress && event.venueAddress !== event.venue && (
+                  <p className="text-xs text-muted-foreground">
+                    {event.venueAddress}
+                  </p>
+                )}
+                {event.googleMapsUrl && (
+                  <a
+                    href={event.googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    Open in Google Maps
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                )}
                 <p className="text-xs text-muted-foreground">
                   Code: {event.eventCode}
                 </p>

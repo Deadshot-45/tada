@@ -21,6 +21,8 @@ interface SeedEvent {
   name: string;
   description: string;
   venue: string;
+  venueAddress?: string;
+  googleMapsUrl?: string;
   category: string;
   seatingMode?: SeatingMode;
   imageUrl: string;
@@ -255,6 +257,8 @@ async function main(): Promise<void> {
         name: eventFields.name,
         description: eventFields.description,
         venue: eventFields.venue,
+        venueAddress: eventFields.venueAddress ?? eventFields.venue,
+        googleMapsUrl: eventFields.googleMapsUrl ?? null,
         category: eventFields.category,
         seatingMode,
         dateTime: eventFields.dateTime,
@@ -272,6 +276,8 @@ async function main(): Promise<void> {
       },
       create: {
         ...eventFields,
+        venueAddress: eventFields.venueAddress ?? eventFields.venue,
+        googleMapsUrl: eventFields.googleMapsUrl ?? null,
         seatingMode,
         ...(eventFields.seatTiers ? { seatTiers: eventFields.seatTiers as unknown as object } : {}),
         ...(eventFields.showtimes ? { showtimes: eventFields.showtimes as unknown as object } : {}),

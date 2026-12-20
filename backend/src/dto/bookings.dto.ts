@@ -11,6 +11,8 @@ export interface BookingEventSummaryDto {
   id: string;
   name: string;
   venue: string;
+  venueAddress?: string;
+  googleMapsUrl?: string | null;
   category: string;
   dateTime: Date;
   releaseDate: Date | null;
@@ -21,6 +23,7 @@ export interface BookingEventSummaryDto {
 export interface BookingShowtimeSummaryDto {
   id: string;
   dateTime: Date;
+  endsAt: Date | null;
   label: string | null;
 }
 
@@ -67,12 +70,15 @@ export interface BookingListItemDto {
     eventCode: string;
     name: string;
     venue: string;
+    venueAddress?: string;
+    googleMapsUrl?: string | null;
     category: string;
     dateTime: Date;
   };
   showtime?: {
     id: string;
     dateTime: Date;
+    endsAt: Date | null;
     label: string | null;
   };
   tier?: {
@@ -106,12 +112,15 @@ export function toBookingListItemDto(booking: {
     eventCode: string;
     name: string;
     venue: string;
+    venueAddress?: string;
+    googleMapsUrl?: string | null;
     category: string;
     dateTime: Date;
   } | null;
   showtime?: {
     id: string;
     dateTime: Date;
+    endsAt?: Date | null;
     label: string | null;
   } | null;
   tier?: {
@@ -141,6 +150,8 @@ export function toBookingListItemDto(booking: {
             eventCode: booking.event.eventCode,
             name: booking.event.name,
             venue: booking.event.venue,
+            ...(booking.event.venueAddress !== undefined ? { venueAddress: booking.event.venueAddress } : {}),
+            ...(booking.event.googleMapsUrl !== undefined ? { googleMapsUrl: booking.event.googleMapsUrl } : {}),
             category: booking.event.category,
             dateTime: booking.event.dateTime,
           },
@@ -151,6 +162,7 @@ export function toBookingListItemDto(booking: {
           showtime: {
             id: booking.showtime.id,
             dateTime: booking.showtime.dateTime,
+            endsAt: booking.showtime.endsAt ?? null,
             label: booking.showtime.label,
           },
         }
@@ -188,6 +200,8 @@ export function toBookingResponseDto(booking: {
     id: string;
     name: string;
     venue: string;
+    venueAddress?: string;
+    googleMapsUrl?: string | null;
     category: string;
     dateTime: Date;
     releaseDate: Date | null;
@@ -197,6 +211,7 @@ export function toBookingResponseDto(booking: {
   showtime?: {
     id: string;
     dateTime: Date;
+    endsAt?: Date | null;
     label: string | null;
   };
   tier?: {
@@ -234,6 +249,8 @@ export function toBookingResponseDto(booking: {
             id: booking.event.id,
             name: booking.event.name,
             venue: booking.event.venue,
+            ...(booking.event.venueAddress !== undefined ? { venueAddress: booking.event.venueAddress } : {}),
+            ...(booking.event.googleMapsUrl !== undefined ? { googleMapsUrl: booking.event.googleMapsUrl } : {}),
             category: booking.event.category,
             dateTime: booking.event.dateTime,
             releaseDate: booking.event.releaseDate,
@@ -247,6 +264,7 @@ export function toBookingResponseDto(booking: {
           showtime: {
             id: booking.showtime.id,
             dateTime: booking.showtime.dateTime,
+            endsAt: booking.showtime.endsAt ?? null,
             label: booking.showtime.label,
           },
         }

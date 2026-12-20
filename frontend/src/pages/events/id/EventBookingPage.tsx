@@ -54,6 +54,8 @@ function resolvePeriod(timeLabel: string): "Morning" | "Afternoon" | "Evening" {
 
 interface NormalizedShowtime extends ShowtimeSlot {
   dateTime: string;
+  endsAt: string | null;
+  endTime: string | null;
   dateKey: string;
   dateLabel: string;
   dayNum: string;
@@ -70,6 +72,9 @@ function toNormalizedShowtime(slot: ShowtimeRecord): NormalizedShowtime {
   const time = labelTimeMatch
     ? labelTimeMatch[1].toUpperCase()
     : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const endTime = slot.endsAt
+    ? new Date(slot.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : null;
   const format = (labelFormatMatch?.[1] ??
     "Standard") as ShowtimeSlot["format"];
   const dayNum = d.toLocaleDateString(undefined, { day: "2-digit" });
@@ -81,6 +86,8 @@ function toNormalizedShowtime(slot: ShowtimeRecord): NormalizedShowtime {
   return {
     id: slot.id,
     dateTime: slot.dateTime,
+    endsAt: slot.endsAt ?? null,
+    endTime,
     dateKey: d.toISOString().slice(0, 10),
     dateLabel: `${weekday} ${dayNum} ${month}`,
     dayNum,
@@ -600,13 +607,14 @@ export function EventBookingPage() {
                   >
                     <span className="block text-sm font-semibold">
                       {slot.time}
+                      {slot.endTime ? ` – ${slot.endTime}` : ""}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {slotPast
                         ? "Ended"
                         : slotSoldOut
                           ? "Sold out"
-                          : `${slotSeatsAvailable} tickets left`}
+                          : `${slot.label ? `${slot.label} · ` : ""}${slotSeatsAvailable} tickets left`}
                     </span>
                   </button>
                 );
@@ -960,13 +968,16 @@ export function EventBookingPage() {
                     : "border-border bg-background hover:border-foreground/50"
                 }`}
               >
-                <p className="text-sm font-semibold">{slot.time}</p>
+                <p className="text-sm font-semibold">
+                  {slot.time}
+                  {slot.endTime ? ` – ${slot.endTime}` : ""}
+                </p>
                 <p className="text-[10px] text-muted-foreground uppercase">
                   {slotPast
                     ? "Ended"
                     : slotSoldOut
                       ? "Sold Out"
-                      : `${slot.format} · ${slotSeatsAvailable} left`}
+                      : `${slot.label ?? slot.format} · ${slotSeatsAvailable} left`}
                 </p>
               </button>
             );
