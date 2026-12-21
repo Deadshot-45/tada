@@ -99,7 +99,7 @@ describe('Venue URL and multi-day schedule validation', () => {
       ...baseEvent,
       startDate: '2027-06-10T00:00:00.000Z',
       endDate: '2027-06-11T00:00:00.000Z',
-      showtimeSlots: [{ dateTime: '2027-06-12T09:00:00.000Z' }],
+      showtimeSlots: [{ dateTime: '2027-06-13T09:00:00.000Z' }],
     });
     expect(outOfRange.success).toBe(false);
 
@@ -138,5 +138,32 @@ describe('Venue URL and multi-day schedule validation', () => {
     });
     expect(dto.endsAt?.toISOString()).toBe('2027-06-10T11:00:00.000Z');
     expect(dto.label).toBe('Morning Session');
+  });
+
+  it('accepts valid local-timezone sessions on the final day when startDate/endDate are offset from UTC', () => {
+    const istPayload = createEventSchema.safeParse({
+      ...baseEvent,
+      dateTime: '2026-12-22T19:00:00.000Z',
+      startDate: '2026-12-22T18:30:00.000Z', // Dec 23 00:00 IST
+      endDate: '2027-01-19T18:30:00.000Z',   // Jan 20 00:00 IST
+      showtimeSlots: [
+        { dateTime: '2026-12-22T19:00:00.000Z', label: '3D' },
+        { dateTime: '2027-01-20T09:30:00.000Z', label: '3D' }, // Jan 20 15:00 IST
+        { dateTime: '2027-01-20T13:15:00.000Z', label: '3D' }, // Jan 20 18:45 IST
+      ],
+    });
+    expect(istPayload.success).toBe(true);
+
+    const earlyMorningIst = createEventSchema.safeParse({
+      ...baseEvent,
+      dateTime: '2026-12-23T21:00:00.000Z',
+      startDate: '2026-12-24T00:00:00.000Z',
+      endDate: '2027-01-23T23:59:59.999Z',
+      showtimeSlots: [
+        { dateTime: '2026-12-23T21:00:00.000Z', label: '2D' }, // Dec 24 02:30 IST
+        { dateTime: '2027-01-23T13:30:00.000Z', label: '2D' }, // Jan 23 19:00 IST
+      ],
+    });
+    expect(earlyMorningIst.success).toBe(true);
   });
 });

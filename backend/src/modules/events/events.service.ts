@@ -338,6 +338,86 @@ function buildDefaultTierOnlyTiers(totalSeats: number, basePrice: number): SeatT
   ];
 }
 
+const SEAT_INSERT_CHUNK_SIZE = 2000;
+const SCHEDULE_TX_OPTIONS = { maxWait: 10_000, timeout: 60_000 };
+
+async function createShowtimesBatchWithInventory(
+  tx: Prisma.TransactionClient,
+  params: {
+    eventId: string;
+    slots: Array<{ dateTime: Date; endsAt: Date | null; label: string | null }>;
+    seatingMode: 'SEAT_MAP' | 'TIER_ONLY';
+    totalSeats: number;
+    tiersToCreate: Array<{ name: string; seats: number; price: number }>;
+    seatDefinitions: ReturnType<typeof buildSeatDefinitions>;
+  },
+): Promise<void> {
+  if (params.slots.length === 0) return;
+
+  const createdShowtimes = await tx.showtime.createManyAndReturn({
+    data: params.slots.map((slot) => ({
+      eventId: params.eventId,
+      dateTime: slot.dateTime,
+      endsAt: slot.endsAt,
+      label: slot.label,
+      seatsAvailable: params.totalSeats,
+    })),
+    select: { id: true },
+  });
+
+  const tierRows = createdShowtimes.flatMap((showtime) =>
+    params.tiersToCreate.map((t, i) => ({
+      eventId: params.eventId,
+      showtimeId: showtime.id,
+      name: t.name,
+      price: t.price,
+      capacity: t.seats,
+      seatsAvailable: t.seats,
+      sortOrder: i,
+    })),
+  );
+
+  const createdTiers = await tx.ticketTier.createManyAndReturn({
+    data: tierRows,
+    select: { id: true, showtimeId: true, capacity: true, sortOrder: true },
+  });
+
+  if (params.seatingMode === 'SEAT_MAP' && params.seatDefinitions.length > 0) {
+    const tiersByShowtime = new Map<string, Array<{ id: string; capacity: number; sortOrder: number }>>();
+    for (const tier of createdTiers) {
+      if (!tier.showtimeId) continue;
+      const list = tiersByShowtime.get(tier.showtimeId) ?? [];
+      list.push(tier);
+      tiersByShowtime.set(tier.showtimeId, list);
+    }
+
+    const seatRows: Prisma.SeatCreateManyInput[] = [];
+    for (const showtime of createdShowtimes) {
+      const showtimeTiers = (tiersByShowtime.get(showtime.id) ?? []).sort(
+        (a, b) => a.sortOrder - b.sortOrder,
+      );
+      const tierIdByIndex: Array<string | null> = [];
+      for (const t of showtimeTiers) {
+        for (let k = 0; k < t.capacity; k += 1) tierIdByIndex.push(t.id);
+      }
+      for (let idx = 0; idx < params.seatDefinitions.length; idx += 1) {
+        seatRows.push({
+          ...params.seatDefinitions[idx],
+          eventId: params.eventId,
+          showtimeId: showtime.id,
+          tierId: tierIdByIndex[idx] ?? null,
+        });
+      }
+    }
+
+    for (let offset = 0; offset < seatRows.length; offset += SEAT_INSERT_CHUNK_SIZE) {
+      await tx.seat.createMany({
+        data: seatRows.slice(offset, offset + SEAT_INSERT_CHUNK_SIZE),
+      });
+    }
+  }
+}
+
 export async function createEvent(input: CreateEventInput): Promise<EventResponse> {
   const imagesToCreate = normalizeInputImages(input.imageUrl, input.images);
   const eventCode = input.eventCode?.trim() || generateEventCode(input.category, input.dateTime);
@@ -388,113 +468,24 @@ export async function createEvent(input: CreateEventInput): Promise<EventRespons
           ? effectiveTiers
           : [{ name: 'General', seats: summary.totalSeats, price: summary.ticketPrice }];
 
-      for (const slot of resolvedSlots) {
-        const showtime = await tx.showtime.create({
-          data: {
-            eventId: event.id,
-            dateTime: slot.dateTime,
-            endsAt: slot.endsAt,
-            label: slot.label,
-            seatsAvailable: summary.totalSeats,
-          },
-        });
-
-        const createdTiers: Array<{ id: string; capacity: number }> = [];
-        for (let i = 0; i < tiersToCreate.length; i++) {
-          const t = tiersToCreate[i];
-          const tier = await tx.ticketTier.create({
-            data: {
-              eventId: event.id,
-              showtimeId: showtime.id,
-              name: t.name,
-              price: t.price,
-              capacity: t.seats,
-              seatsAvailable: t.seats,
-              sortOrder: i,
-            },
-          });
-          createdTiers.push({ id: tier.id, capacity: t.seats });
-        }
-
-        if (seatingMode === 'SEAT_MAP' && seatDefinitions.length > 0) {
-          const tierIdByIndex: Array<string | null> = [];
-          for (const t of createdTiers) {
-            for (let k = 0; k < t.capacity; k++) tierIdByIndex.push(t.id);
-          }
-          await tx.seat.createMany({
-            data: seatDefinitions.map((s, idx) => ({
-              ...s,
-              eventId: event.id,
-              showtimeId: showtime.id,
-              tierId: tierIdByIndex[idx] ?? null,
-            })),
-          });
-        }
-      }
+      await createShowtimesBatchWithInventory(tx, {
+        eventId: event.id,
+        slots: resolvedSlots,
+        seatingMode,
+        totalSeats: summary.totalSeats,
+        tiersToCreate,
+        seatDefinitions,
+      });
 
       return tx.event.findUniqueOrThrow({
         where: { id: event.id },
         include: eventInclude,
       });
-    });
+    }, SCHEDULE_TX_OPTIONS);
 
     return serializeEvent(created);
   } catch (err) {
     mapPrismaEventError(err);
-  }
-}
-
-async function createShowtimeWithInventory(
-  tx: Prisma.TransactionClient,
-  params: {
-    eventId: string;
-    slot: { dateTime: Date; endsAt: Date | null; label: string | null };
-    seatingMode: 'SEAT_MAP' | 'TIER_ONLY';
-    totalSeats: number;
-    tiersToCreate: Array<{ name: string; seats: number; price: number }>;
-    seatDefinitions: ReturnType<typeof buildSeatDefinitions>;
-  },
-): Promise<void> {
-  const showtime = await tx.showtime.create({
-    data: {
-      eventId: params.eventId,
-      dateTime: params.slot.dateTime,
-      endsAt: params.slot.endsAt,
-      label: params.slot.label,
-      seatsAvailable: params.totalSeats,
-    },
-  });
-
-  const createdTiers: Array<{ id: string; capacity: number }> = [];
-  for (let i = 0; i < params.tiersToCreate.length; i += 1) {
-    const t = params.tiersToCreate[i];
-    const tier = await tx.ticketTier.create({
-      data: {
-        eventId: params.eventId,
-        showtimeId: showtime.id,
-        name: t.name,
-        price: t.price,
-        capacity: t.seats,
-        seatsAvailable: t.seats,
-        sortOrder: i,
-      },
-    });
-    createdTiers.push({ id: tier.id, capacity: t.seats });
-  }
-
-  if (params.seatingMode === 'SEAT_MAP' && params.seatDefinitions.length > 0) {
-    const tierIdByIndex: Array<string | null> = [];
-    for (const t of createdTiers) {
-      for (let k = 0; k < t.capacity; k += 1) tierIdByIndex.push(t.id);
-    }
-    await tx.seat.createMany({
-      data: params.seatDefinitions.map((s, idx) => ({
-        ...s,
-        eventId: params.eventId,
-        showtimeId: showtime.id,
-        tierId: tierIdByIndex[idx] ?? null,
-      })),
-    });
   }
 }
 
@@ -646,20 +637,18 @@ export async function updateEvent(id: string, input: UpdateEventInput): Promise<
               ? buildSeatDefinitions(existing.totalSeats, 0, effectiveTiers)
               : [];
 
-          for (const slot of toAdd) {
-            await createShowtimeWithInventory(tx, {
-              eventId: id,
-              slot: {
-                dateTime: slot.dateTime,
-                endsAt: slot.endsAt ?? null,
-                label: slot.label ?? null,
-              },
-              seatingMode,
-              totalSeats: existing.totalSeats,
-              tiersToCreate,
-              seatDefinitions,
-            });
-          }
+          await createShowtimesBatchWithInventory(tx, {
+            eventId: id,
+            slots: toAdd.map((slot) => ({
+              dateTime: slot.dateTime,
+              endsAt: slot.endsAt ?? null,
+              label: slot.label ?? null,
+            })),
+            seatingMode,
+            totalSeats: existing.totalSeats,
+            tiersToCreate,
+            seatDefinitions,
+          });
         }
 
         const aggregate = await tx.showtime.aggregate({
@@ -676,7 +665,7 @@ export async function updateEvent(id: string, input: UpdateEventInput): Promise<
         where: { id },
         include: eventInclude,
       });
-    });
+    }, SCHEDULE_TX_OPTIONS);
     return serializeEvent(updated);
   } catch (err) {
     mapPrismaEventError(err);

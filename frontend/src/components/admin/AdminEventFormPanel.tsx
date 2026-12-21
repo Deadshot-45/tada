@@ -75,6 +75,7 @@ export function AdminEventFormPanel({
   const [scheduleEndDate, setScheduleEndDate] = useState('');
   const [repeatDaily, setRepeatDaily] = useState(false);
   const [scheduleSlots, setScheduleSlots] = useState<ScheduleSlotInput[]>(DEFAULT_SCHEDULE_SLOTS);
+  const [scheduleDirty, setScheduleDirty] = useState(false);
   const [eventImages, setEventImages] = useState<EventImageInput[]>([]);
 
   const schedulePreview = useMemo(
@@ -114,6 +115,7 @@ export function AdminEventFormPanel({
     setScheduleEndDate('');
     setRepeatDaily(false);
     setScheduleSlots(DEFAULT_SCHEDULE_SLOTS);
+    setScheduleDirty(false);
     setUseSeatTiers(false);
   };
 
@@ -124,6 +126,7 @@ export function AdminEventFormPanel({
     }
 
     setStep(1);
+    setScheduleDirty(false);
     reset({
       eventCode: editingEvent.eventCode,
       name: editingEvent.name,
@@ -193,11 +196,12 @@ export function AdminEventFormPanel({
   }, [isMovie, editingEvent]);
 
   useEffect(() => {
+    if (editingEvent && !scheduleDirty) return;
     const first = schedulePreview.sessions[0];
     if (first) {
       setValue('dateTime', toLocalDateTimeInput(first.dateTime), { shouldValidate: true });
     }
-  }, [schedulePreview.sessions, setValue]);
+  }, [schedulePreview.sessions, setValue, editingEvent, scheduleDirty]);
 
   useEffect(() => {
     if (!useSeatTiers || seatTiers.length === 0 || editingEvent) return;
@@ -244,7 +248,8 @@ export function AdminEventFormPanel({
       setStep(2);
       return;
     }
-    if (schedulePreview.errors.length > 0) {
+    const includeSchedule = !editingEvent || scheduleDirty;
+    if (includeSchedule && schedulePreview.errors.length > 0) {
       onFeedback('error', schedulePreview.errors[0]);
       setStep(2);
       return;
@@ -258,17 +263,21 @@ export function AdminEventFormPanel({
     const validTiers = useSeatTiers
       ? seatTiers.filter((t) => t.name.trim().length > 0 && t.seats > 0)
       : undefined;
-    const generatedShowtimeSlots = schedulePreview.sessions.map((session) => ({
-      dateTime: session.dateTime,
-      ...(session.endsAt ? { endsAt: session.endsAt } : {}),
-      ...(session.label ? { label: session.label } : {}),
-    }));
-    const parsedStartDate = scheduleStartDate
-      ? new Date(`${scheduleStartDate}T00:00:00`)
-      : undefined;
-    const parsedEndDate = scheduleEndDate
-      ? new Date(`${scheduleEndDate}T00:00:00`)
-      : parsedStartDate;
+    const generatedShowtimeSlots = includeSchedule
+      ? schedulePreview.sessions.map((session) => ({
+          dateTime: session.dateTime,
+          ...(session.endsAt ? { endsAt: session.endsAt } : {}),
+          ...(session.label ? { label: session.label } : {}),
+        }))
+      : [];
+    const parsedStartDate =
+      includeSchedule && scheduleStartDate
+        ? new Date(`${scheduleStartDate}T00:00:00.000Z`)
+        : undefined;
+    const parsedEndDate =
+      includeSchedule && scheduleEndDate
+        ? new Date(`${scheduleEndDate}T23:59:59.999Z`)
+        : parsedStartDate;
 
     const sharedFields = {
       ...(values.eventCode?.trim() ? { eventCode: values.eventCode.trim() } : {}),
@@ -277,7 +286,9 @@ export function AdminEventFormPanel({
       venueAddress: values.venueAddress.trim(),
       googleMapsUrl: values.googleMapsUrl?.trim() || '',
       category: values.category,
-      dateTime: generatedShowtimeSlots[0]?.dateTime ?? parsedDate.toISOString(),
+      dateTime: includeSchedule
+        ? (generatedShowtimeSlots[0]?.dateTime ?? parsedDate.toISOString())
+        : editingEvent!.dateTime,
       ...(parsedStartDate && !Number.isNaN(parsedStartDate.getTime())
         ? { startDate: parsedStartDate.toISOString() }
         : {}),
@@ -291,7 +302,9 @@ export function AdminEventFormPanel({
       ticketPrice: values.ticketPrice,
       seatingMode: values.seatingMode,
       ...(validTiers && validTiers.length > 0 ? { seatTiers: validTiers } : {}),
-      ...(generatedShowtimeSlots.length > 0 ? { showtimeSlots: generatedShowtimeSlots } : {}),
+      ...(includeSchedule && generatedShowtimeSlots.length > 0
+        ? { showtimeSlots: generatedShowtimeSlots }
+        : {}),
       ...(eventImages.length > 0 ? { images: eventImages } : {}),
       ...(values.description?.trim() ? { description: values.description.trim() } : {}),
     };
@@ -357,14 +370,24 @@ export function AdminEventFormPanel({
             scheduleSlots={scheduleSlots}
             schedulePreview={schedulePreview}
             onStartDateChange={(value) => {
+              setScheduleDirty(true);
               setScheduleStartDate(value);
               if (value && (!scheduleEndDate || scheduleEndDate < value)) {
                 setScheduleEndDate(value);
               }
             }}
-            onEndDateChange={setScheduleEndDate}
-            onRepeatDailyChange={setRepeatDaily}
-            onSlotsChange={setScheduleSlots}
+            onEndDateChange={(value) => {
+              setScheduleDirty(true);
+              setScheduleEndDate(value);
+            }}
+            onRepeatDailyChange={(value) => {
+              setScheduleDirty(true);
+              setRepeatDaily(value);
+            }}
+            onSlotsChange={(value) => {
+              setScheduleDirty(true);
+              setScheduleSlots(value);
+            }}
           />
         )}
 

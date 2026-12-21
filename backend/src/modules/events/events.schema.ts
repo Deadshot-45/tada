@@ -124,8 +124,15 @@ function validateScheduleConstraints(
     const seen = new Set<string>();
     const startBound = data.startDate ? new Date(data.startDate) : null;
     const endBound = data.endDate ? new Date(data.endDate) : null;
-    if (startBound) startBound.setUTCHours(0, 0, 0, 0);
-    if (endBound) endBound.setUTCHours(23, 59, 59, 999);
+    if (startBound) {
+      // Allow ±14h around the calendar date so early-morning local sessions (e.g. 02:30 IST = 21:00Z prior day) pass.
+      startBound.setUTCHours(0, 0, 0, 0);
+      startBound.setTime(startBound.getTime() - 14 * 60 * 60 * 1000);
+    }
+    if (endBound) {
+      endBound.setUTCHours(23, 59, 59, 999);
+      endBound.setTime(endBound.getTime() + 14 * 60 * 60 * 1000);
+    }
 
     for (let i = 0; i < data.showtimeSlots.length; i += 1) {
       const slot = data.showtimeSlots[i];

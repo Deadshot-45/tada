@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -44,6 +44,11 @@ export function AdminEventsPage() {
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [analyticsEventId, setAnalyticsEventId] = useState<string | null>(null);
   const [bookingFilterEventId, setBookingFilterEventId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setActionError(null);
+    setActionSuccess(null);
+  }, [activeTab]);
 
   const { data: events = [] } = useQuery({
     queryKey: ['events'],
