@@ -977,7 +977,7 @@ export function EventBookingPage() {
                     ? "Ended"
                     : slotSoldOut
                       ? "Sold Out"
-                      : `${slot.label ?? slot.format} · ${slotSeatsAvailable} left`}
+                      : `${slot.format} · ${slotSeatsAvailable} left`}
                 </p>
               </button>
             );

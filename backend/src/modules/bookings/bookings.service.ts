@@ -56,12 +56,14 @@ export function buildBookingTransactionData(
   paymentMode: string;
   paymentDetails: string | null;
   transactionAt: Date;
+  paymentStatus: 'SUCCESS';
 } {
   return {
     transactionId: generateTransactionId(),
     paymentMode: input.paymentMode?.trim() || 'CARD',
     paymentDetails: input.paymentDetails?.trim() || null,
     transactionAt: now,
+    paymentStatus: 'SUCCESS',
   };
 }
 

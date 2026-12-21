@@ -18,6 +18,14 @@ enum BookingStatus {
   CANCELLED
 }
 
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
 enum SeatStatus {
   AVAILABLE
   HELD
@@ -179,6 +187,9 @@ model Booking {
   paymentMode    String?
   paymentDetails String?
   transactionAt  DateTime?
+  paymentStatus  PaymentStatus @default(PENDING)
+  refundAmount   Decimal?      @db.Decimal(10, 2)
+  refundedAt     DateTime?
   user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   showtime    Showtime      @relation(fields: [showtimeId], references: [id], onDelete: Cascade)
@@ -190,6 +201,9 @@ model Booking {
   @@index([userId])
   @@index([eventId])
   @@index([showtimeId])
+  @@index([paymentStatus])
+  @@index([bookedAt])
+  @@index([transactionId])
 }
 
 model BookedSeat {

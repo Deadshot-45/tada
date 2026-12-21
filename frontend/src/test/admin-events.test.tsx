@@ -5,8 +5,18 @@ import { renderWithProviders } from "./renderWithProviders";
 import { AdminEventsPage } from "../pages/admin/AdminEventsPage";
 import { AdminLayout } from "../components/admin/AdminLayout";
 import * as eventsApi from "../api/events";
+import * as adminApi from "../api/admin";
 import { ApiError } from "../api/client";
 import type { EventItem } from "../types/api";
+
+vi.mock("../api/admin", async () => {
+  const actual =
+    await vi.importActual<typeof import("../api/admin")>("../api/admin");
+  return {
+    ...actual,
+    fetchAdminDashboard: vi.fn(),
+  };
+});
 
 vi.mock("../api/events", async () => {
   const actual =
@@ -61,26 +71,64 @@ describe("AdminEventsPage Management", () => {
         hasMore: false,
       },
     });
+    vi.mocked(adminApi.fetchAdminDashboard).mockResolvedValue({
+      window: {
+        range: "30d",
+        granularity: "daily",
+        startDate: futureIso,
+        endDate: futureIso,
+        timezone: "UTC",
+      },
+      kpis: {
+        totalRevenue: { value: 240, previousValue: 120, changePercent: 100 },
+        totalBookings: { value: 2, previousValue: 1, changePercent: 100 },
+        totalTicketsSold: { value: 4, previousValue: 2, changePercent: 100 },
+        totalEvents: { value: 1, previousValue: null, changePercent: null },
+        upcomingEvents: { value: 1, previousValue: null, changePercent: null },
+        completedEvents: { value: 0, previousValue: null, changePercent: null },
+        cancelledBookings: { value: 0, previousValue: 0, changePercent: 0 },
+        totalRegisteredUsers: { value: 5, previousValue: null, changePercent: null },
+        availableTickets: { value: 80, previousValue: null, changePercent: null },
+        averageBookingValue: { value: 120, previousValue: 120, changePercent: 0 },
+      },
+      summary: {
+        grossBookingValue: 240,
+        confirmedPaymentRevenue: 240,
+        refundAmount: 0,
+        netRevenue: 240,
+        paidBookings: 2,
+        totalCapacity: 100,
+        occupancyPercent: 20,
+      },
+      timeSeries: [],
+      revenueByEvent: [],
+      revenueByTier: [],
+      revenueByVenue: [],
+      topEvents: [],
+      upcomingEvents: [],
+      recentBookings: [],
+    });
   });
 
-  it("renders the three admin sections: Dashboard, Event Creation, and Events Details", async () => {
+  it("renders the admin console sections and loads live Overview KPIs", async () => {
     renderWithProviders(
       <AdminLayout>
         <AdminEventsPage />
       </AdminLayout>,
     );
 
-    expect(screen.getByRole("tab", { name: /Dashboard/i })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /Overview/i })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(
-      screen.getByRole("tab", { name: /Event Creation/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("tab", { name: /Events Details/i }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText("Events by Category")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Event Creation/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Events Details/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Venues/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Bookings/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Transactions/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Reports/i })).toBeInTheDocument();
+    expect(await screen.findByText("Net Revenue")).toBeInTheDocument();
+    expect(screen.getByText("$240.00")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: /Event Creation/i }));
     expect(
